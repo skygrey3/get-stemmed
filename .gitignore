@@ -1,0 +1,23 @@
+# Build trees (per-preset: build/win-debug, build/win-asan, ...)
+build/
+.vs/
+out/
+CMakeUserPresets.json
+
+# Toolchain / editor local state
+compile_commands.json
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+
+# Model weights
+*.gguf
+*.onnx
+*.pth
+*.ckpt
+models/*.bin
+
+# offline test output
+*.stem.wav
+test-output/

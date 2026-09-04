@@ -1,0 +1,106 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "win-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      },
+      "environment": {
+        "TEMP": "${sourceParentDir}/temp/tmp",
+        "TMP": "${sourceParentDir}/temp/tmp",
+        "STEM_EDITOR_MODEL_DIR": "${sourceParentDir}/models",
+        "STEM_EDITOR_TEMP_DIR": "${sourceParentDir}/temp/StemEditor"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "FETCHCONTENT_BASE_DIR": "${sourceParentDir}/cmake_cache",
+        "STEM_EDITOR_VST3_COPY_DIR": "${sourceParentDir}/vst3_staging",
+        "STEM_EDITOR_DEFAULT_MODEL_DIR": "${sourceParentDir}/models",
+        "STEM_EDITOR_DEFAULT_TEMP_DIR": "${sourceParentDir}/temp/StemEditor",
+        "STEM_EDITOR_TEST_TEMP_DIR": "${sourceParentDir}/temp/tests"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "win-debug",
+      "displayName": "Windows x64 Debug (Plugin + Tests)",
+      "inherits": "win-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "STEM_EDITOR_BUILD_PLUGIN": "ON",
+        "STEM_EDITOR_BUILD_TESTS": "ON",
+        "STEM_EDITOR_COPY_PLUGIN": "ON",
+        "STEM_EDITOR_ENABLE_ASAN": "OFF"
+      }
+    },
+    {
+      "name": "win-release",
+      "displayName": "Windows x64 Release (Plugin + Tests)",
+      "inherits": "win-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "STEM_EDITOR_BUILD_PLUGIN": "ON",
+        "STEM_EDITOR_BUILD_TESTS": "ON",
+        "STEM_EDITOR_COPY_PLUGIN": "ON",
+        "STEM_EDITOR_ENABLE_ASAN": "OFF"
+      }
+    },
+    {
+      "name": "win-asan",
+      "displayName": "Windows x64 Debug ASan (Headless DSP/ML Tests Only)",
+      "inherits": "win-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "STEM_EDITOR_BUILD_PLUGIN": "OFF",
+        "STEM_EDITOR_BUILD_TESTS": "ON",
+        "STEM_EDITOR_COPY_PLUGIN": "OFF",
+        "STEM_EDITOR_ENABLE_ASAN": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "win-debug",
+      "configurePreset": "win-debug"
+    },
+    {
+      "name": "win-release",
+      "configurePreset": "win-release"
+    },
+    {
+      "name": "win-asan",
+      "configurePreset": "win-asan"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "win-debug",
+      "configurePreset": "win-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "win-asan",
+      "configurePreset": "win-asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
