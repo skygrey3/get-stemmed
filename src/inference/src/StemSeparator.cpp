@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <string>
 #include <utility>
 
 namespace stem_editor {
@@ -74,12 +75,32 @@ bool RegionalSeparator::separateRegion(const AudioView& source, SelectionRange s
                                        FadeCurve curve, AudioBuffer& target,
                                        const ProgressCallback& onProgress,
                                        const CancelCallback& shouldCancel) {
+    // Moved in and back out so the caller's buffer keeps its contents when the run fails.
+    std::vector<AudioBuffer> targets;
+    targets.push_back(std::move(target));
+
+    const auto ok =
+        separateRegionStems(source, selection, curve, targets, onProgress, shouldCancel);
+
+    target = std::move(targets.front());
+    return ok;
+}
+
+bool RegionalSeparator::separateRegionStems(const AudioView& source, SelectionRange selection,
+                                            FadeCurve curve, std::vector<AudioBuffer>& targets,
+                                            const ProgressCallback& onProgress,
+                                            const CancelCallback& shouldCancel) {
     lastError_.clear();
     lastPaddedSamples_ = 0;
     lastSpliceSamples_ = 0;
 
     if (!source.isValid()) {
         lastError_ = "invalid source audio";
+        return false;
+    }
+
+    if (targets.empty()) {
+        lastError_ = "no destination buffers";
         return false;
     }
 
@@ -95,9 +116,17 @@ bool RegionalSeparator::separateRegion(const AudioView& source, SelectionRange s
         return false;
     }
 
-    if (target.numChannels() != source.numChannels || target.numSamples() != source.numSamples ||
-        target.sampleRate() != source.sampleRate) {
-        target.resize(source.numChannels, source.numSamples, source.sampleRate);
+    if (targets.size() != separator_.stemCount()) {
+        lastError_ = "expected " + std::to_string(separator_.stemCount()) + " destinations, got " +
+                     std::to_string(targets.size());
+        return false;
+    }
+
+    for (auto& target : targets) {
+        if (target.numChannels() != source.numChannels || target.numSamples() != source.numSamples ||
+            target.sampleRate() != source.sampleRate) {
+            target.resize(source.numChannels, source.numSamples, source.sampleRate);
+        }
     }
 
     auto padded = extractPadded(source, plan);
@@ -125,20 +154,31 @@ bool RegionalSeparator::separateRegion(const AudioView& source, SelectionRange s
         return false;
     }
 
-    const auto& stem = result.stems.front();
-    if (stem.numChannels() != source.numChannels || stem.numSamples() != padded.numSamples()) {
-        lastError_ = "separator returned audio that does not match the padded region";
+    if (result.stems.size() != targets.size()) {
+        lastError_ = "separator returned " + std::to_string(result.stems.size()) +
+                     " stems, expected " + std::to_string(targets.size());
         return false;
     }
 
-    auto splice = trimToSplice(stem, plan);
-    if (splice.numSamples() != plan.splice.length()) {
-        lastError_ = "could not trim the separated region";
-        return false;
+    for (std::size_t index = 0; index < targets.size(); ++index) {
+        const auto& stem = result.stems[index];
+        if (stem.numChannels() != source.numChannels || stem.numSamples() != padded.numSamples()) {
+            lastError_ = "separator returned audio that does not match the padded region";
+            return false;
+        }
     }
-    lastSpliceSamples_ = splice.numSamples();
 
-    spliceWithCrossfade(target, splice, plan, curve);
+    // Everything is validated before the first write, so a bad stem cannot leave a half-spliced set.
+    for (std::size_t index = 0; index < targets.size(); ++index) {
+        auto splice = trimToSplice(result.stems[index], plan);
+        if (splice.numSamples() != plan.splice.length()) {
+            lastError_ = "could not trim the separated region";
+            return false;
+        }
+        lastSpliceSamples_ = splice.numSamples();
+        spliceWithCrossfade(targets[index], splice, plan, curve);
+    }
+
     return true;
 }
 

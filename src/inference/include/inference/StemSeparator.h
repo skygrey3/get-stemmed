@@ -74,6 +74,12 @@ public:
                         AudioBuffer& target, const ProgressCallback& onProgress = {},
                         const CancelCallback& shouldCancel = {});
 
+    // Every stem in one pass: `targets` must have one full-length buffer per stem, in model order.
+    bool separateRegionStems(const AudioView& source, SelectionRange selection, FadeCurve curve,
+                             std::vector<AudioBuffer>& targets,
+                             const ProgressCallback& onProgress = {},
+                             const CancelCallback& shouldCancel = {});
+
     [[nodiscard]] const std::string& lastError() const noexcept { return lastError_; }
     [[nodiscard]] std::int64_t lastPaddedSamples() const noexcept { return lastPaddedSamples_; }
     [[nodiscard]] std::int64_t lastSpliceSamples() const noexcept { return lastSpliceSamples_; }
