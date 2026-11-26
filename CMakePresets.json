@@ -45,7 +45,8 @@
         "STEM_EDITOR_BUILD_PLUGIN": "ON",
         "STEM_EDITOR_BUILD_TESTS": "ON",
         "STEM_EDITOR_COPY_PLUGIN": "ON",
-        "STEM_EDITOR_ENABLE_ASAN": "OFF"
+        "STEM_EDITOR_ENABLE_ASAN": "OFF",
+        "STEM_EDITOR_ENABLE_MODEL_TESTS": "ON"
       }
     },
     {
@@ -57,7 +58,8 @@
         "STEM_EDITOR_BUILD_PLUGIN": "ON",
         "STEM_EDITOR_BUILD_TESTS": "ON",
         "STEM_EDITOR_COPY_PLUGIN": "ON",
-        "STEM_EDITOR_ENABLE_ASAN": "OFF"
+        "STEM_EDITOR_ENABLE_ASAN": "OFF",
+        "STEM_EDITOR_ENABLE_MODEL_TESTS": "ON"
       }
     },
     {
@@ -69,7 +71,8 @@
         "STEM_EDITOR_BUILD_PLUGIN": "OFF",
         "STEM_EDITOR_BUILD_TESTS": "ON",
         "STEM_EDITOR_COPY_PLUGIN": "OFF",
-        "STEM_EDITOR_ENABLE_ASAN": "ON"
+        "STEM_EDITOR_ENABLE_ASAN": "ON",
+        "STEM_EDITOR_ENABLE_MODEL_TESTS": "OFF"
       }
     }
   ],

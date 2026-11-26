@@ -23,8 +23,11 @@ endif()
 # ------------------------------------------------------------------------------
 option(STEM_EDITOR_BUILD_PLUGIN "Build JUCE VST3/AU/Standalone targets" ON)
 option(STEM_EDITOR_BUILD_TESTS  "Build headless Catch2 unit tests" ON)
+option(STEM_EDITOR_BUILD_CLI    "Build the headless stem_cli tool" ON)
 option(STEM_EDITOR_COPY_PLUGIN  "Copy built VST3 bundle to STEM_EDITOR_VST3_COPY_DIR" ON)
 option(STEM_EDITOR_ENABLE_ASAN  "Enable AddressSanitizer (best with headless tests)" OFF)
+option(STEM_EDITOR_ENABLE_MODEL_TESTS "Run the [model] inference integration tests" ON)
+option(STEM_EDITOR_FETCH_STEMS_RUNTIME "Download the pinned stems.cpp runtime" ON)
 
 set(STEM_EDITOR_VST3_COPY_DIR     "${STEM_EDITOR_WORKSPACE_DIR}/vst3_staging"     CACHE PATH "VST3 staging directory")
 set(STEM_EDITOR_DEFAULT_MODEL_DIR "${STEM_EDITOR_WORKSPACE_DIR}/models"           CACHE PATH "Default model weights directory")
@@ -95,6 +98,20 @@ if(STEM_EDITOR_BUILD_TESTS)
 endif()
 
 # ------------------------------------------------------------------------------
+# Inference runtime + model catalog (D:-side caches, nothing beside the VST3)
+# ------------------------------------------------------------------------------
+include(cmake/StemsRuntime.cmake)
+include(cmake/StemModels.cmake)
+
+if(STEM_EDITOR_FETCH_STEMS_RUNTIME)
+    stem_editor_fetch_stems_runtime()
+endif()
+
+set(STEM_EDITOR_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${STEM_EDITOR_GENERATED_DIR}")
+stem_editor_generate_model_catalog("${STEM_EDITOR_GENERATED_DIR}/model_catalog_data.inc")
+
+# ------------------------------------------------------------------------------
 # Target 1: dsp_core (Pure C++20, Zero JUCE Dependencies)
 # ------------------------------------------------------------------------------
 add_library(dsp_core STATIC
@@ -114,15 +131,36 @@ target_link_libraries(dsp_core
 # Target 2: inference (Native ML Backend Wrapper, Zero JUCE GUI Dependencies)
 # ------------------------------------------------------------------------------
 add_library(inference STATIC
+    src/inference/src/DynamicLibrary.cpp
+    src/inference/src/ModelCatalog.cpp
+    src/inference/src/Sha256.cpp
     src/inference/src/StemSeparator.cpp
+    src/inference/src/StemsCppSeparator.cpp
+    src/inference/src/WavFile.cpp
 )
-target_include_directories(inference PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/inference/include
+target_include_directories(inference
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/inference/include
+    PRIVATE
+        ${STEM_EDITOR_GENERATED_DIR}
+)
+target_compile_definitions(inference PUBLIC
+    STEM_EDITOR_DEFAULT_STEMS_RUNTIME_DIR="${STEMS_CPP_RUNTIME_DIR}"
 )
 target_link_libraries(inference
     PUBLIC  dsp_core
     PRIVATE project_warnings
 )
+
+# ------------------------------------------------------------------------------
+# Target 2b: stem_cli (headless regional separation, the same path the plugin drives)
+# ------------------------------------------------------------------------------
+if(STEM_EDITOR_BUILD_CLI)
+    add_executable(stem_cli tools/stem_cli/main.cpp)
+    target_link_libraries(stem_cli
+        PRIVATE inference dsp_core project_warnings
+    )
+endif()
 
 # ------------------------------------------------------------------------------
 # Target 3: StemEditor (JUCE VST3 / AU / Standalone Plugin)
@@ -163,8 +201,14 @@ if(STEM_EDITOR_BUILD_PLUGIN)
     if(MSVC)
         target_compile_options(StemEditor PRIVATE /bigobj)
         # Incremental linking is what leaves a ~100 MB .ilk in the artefacts folder, and JUCE
-        # copies the whole bundle into the staging directory on every build.
-        target_link_options(StemEditor PRIVATE "$<$<CONFIG:Debug>:/INCREMENTAL:NO>")
+        # copies the whole bundle into the staging directory on every build. The format targets
+        # (StemEditor_VST3, StemEditor_Standalone) are the ones that actually link the DLL, so they
+        # need the flag too.
+        foreach(stem_target StemEditor StemEditor_VST3 StemEditor_Standalone StemEditor_SharedCode)
+            if(TARGET ${stem_target})
+                target_link_options(${stem_target} PRIVATE "$<$<CONFIG:Debug>:/INCREMENTAL:NO>")
+            endif()
+        endforeach()
     endif()
 
     target_link_libraries(StemEditor
@@ -190,6 +234,7 @@ if(STEM_EDITOR_BUILD_TESTS)
     add_executable(stem_editor_tests
         tests/app_paths_tests.cpp
         tests/crossfade_tests.cpp
+        tests/model_tests.cpp
         tests/pipeline_tests.cpp
         tests/region_slicer_tests.cpp
     )
@@ -199,7 +244,10 @@ if(STEM_EDITOR_BUILD_TESTS)
         project_warnings
         Catch2::Catch2WithMain
     )
+    target_compile_definitions(stem_editor_tests PRIVATE
+        STEM_EDITOR_ENABLE_MODEL_TESTS=$<BOOL:${STEM_EDITOR_ENABLE_MODEL_TESTS}>
+    )
 
     # PRE_TEST: the test binary (and its ASan runtime) only runs under ctest, not during the build.
-    catch_discover_tests(stem_editor_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(stem_editor_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 900)
 endif()
