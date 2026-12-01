@@ -28,12 +28,8 @@ void AudioBuffer::clear() noexcept {
 }
 
 AudioView AudioBuffer::view() const {
-    channelPointers_.assign(static_cast<std::size_t>(numChannels_), nullptr);
-    for (int c = 0; c < numChannels_; ++c) {
-        channelPointers_[static_cast<std::size_t>(c)] =
-            samples_.data() + static_cast<std::size_t>(c) * static_cast<std::size_t>(numSamples_);
-    }
-
+    // The channel pointer table is built once in resize(); reading it here is allocation-free, so a
+    // published (immutable) buffer can be viewed from the audio thread.
     AudioView view;
     view.channels = channelPointers_.empty() ? nullptr : channelPointers_.data();
     view.numChannels = numChannels_;

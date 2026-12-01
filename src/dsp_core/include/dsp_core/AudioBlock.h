@@ -42,8 +42,9 @@ public:
                                      static_cast<std::size_t>(numSamples_);
     }
 
-    // Rebuilds the internal channel-pointer table (an allocation on first use): not real-time
-    // safe, so only call it from the worker thread or a test.
+    // Returns a view over the buffer. The channel pointer table is built in resize(), so this is
+    // allocation-free and safe to call from the audio thread on an immutable buffer. Never call
+    // resize() on a buffer the audio thread is reading.
     [[nodiscard]] AudioView view() const;
 
 private:
