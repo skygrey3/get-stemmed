@@ -44,6 +44,15 @@ public:
     virtual bool separate(const SeparationRequest& request, StemResult& result,
                           const ProgressCallback& onProgress,
                           const CancelCallback& shouldCancel) = 0;
+
+    // Blocking, worker-thread only. Pays a backend's cold-start cost (a Vulkan pipeline compile can
+    // take seconds on the first run) so the first real separation does not. The default is a no-op,
+    // which is correct for every backend without a warm-up cost.
+    virtual bool warmUp(std::string& error, const CancelCallback& shouldCancel = {}) {
+        error.clear();
+        (void)shouldCancel;
+        return true;
+    }
 };
 
 // Pass-through separator: one stem named "mix" that is a copy of the input. Used by the offline

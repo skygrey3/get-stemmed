@@ -19,6 +19,12 @@ enum class StemsDevice {
 // <workspace>/tools/stems-runtime, from CMake; STEM_EDITOR_STEMS_RUNTIME_DIR overrides it.
 [[nodiscard]] std::filesystem::path defaultStemsRuntimeDirectory();
 
+// Resolution order: STEM_EDITOR_STEMS_RUNTIME_DIR, then an installed runtime registered under
+// HKCU\Software\StemEditorDev\StemEditor "RuntimeDir" (used only when stems.dll is actually there),
+// then the CMake default. `error`, when given, explains a miss. The DLLs are never expected beside
+// StemEditor.vst3.
+[[nodiscard]] std::filesystem::path resolveStemsRuntimeDirectory(std::string* error = nullptr);
+
 // Loads a stems.cpp GGUF through the runtime's C ABI (libstems_v1.h).
 //
 // The runtime is a normal DLL in its own folder: stems.dll and its stems-ggml*.dll backends are
@@ -45,6 +51,10 @@ public:
     bool separate(const SeparationRequest& request, StemResult& result,
                   const ProgressCallback& onProgress,
                   const CancelCallback& shouldCancel) override;
+
+    // Runs one short, quiet separation so the GPU backend compiles its pipelines now rather than in
+    // the first real job. Cancellable between segments; false + `error` on failure.
+    bool warmUp(std::string& error, const CancelCallback& shouldCancel = {}) override;
 
     // "Vulkan0", "CPU", ... as ggml reports it.
     [[nodiscard]] std::string backendName() const;

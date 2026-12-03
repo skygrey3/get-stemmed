@@ -19,6 +19,7 @@ struct ModelEntry {
     std::string stemList;   // "drums,bass,other,vocals"
     std::string license;    // "MIT"
     std::string repo;       // "thepatch/htdemucs-GGUF"
+    double contextPadSeconds = 1.0; // minimum audio kept around a regional selection
 
     [[nodiscard]] std::vector<std::string> stemNames() const;
 };

@@ -3,12 +3,16 @@
 #
 # Entry fields, pipe separated (commas are safe inside a field, pipes are not):
 #   id | file name | SHA-256 | download URL | stem names, comma separated | licence | upstream repo
+#      | context pad, seconds
 #
-# Hashes are the ones published in each Hugging Face repository's SHA256SUMS.
+# The context pad is the minimum audio kept around a regional selection before inference. It is per
+# model: HTDemucs' mask depends on longer structure than Mel-Band RoFormer's, see the [model] pad
+# sweep in tests/model_tests.cpp. Hashes are the ones published in each Hugging Face repository's
+# SHA256SUMS.
 
 set(STEM_EDITOR_MODEL_ENTRIES
-    "htdemucs|htdemucs-42M-v1.0-F16.gguf|0531c009533f69d292f71263815d447ce23224062fbf6335db19d3577efb87c7|https://huggingface.co/thepatch/htdemucs-GGUF/resolve/main/htdemucs-42M-v1.0-F16.gguf|drums,bass,other,vocals|MIT|thepatch/htdemucs-GGUF"
-    "mel_band_roformer_kim|mel_band_roformer_kim-0.2B-v1.0-F16.gguf|096e097b66367654c9b909979a55cf873a7a4d784f4599d4754ff420492ee139|https://huggingface.co/thepatch/mel-band-roformer-kim-GGUF/resolve/main/mel_band_roformer_kim-0.2B-v1.0-F16.gguf|vocals,instrumental|MIT|thepatch/mel-band-roformer-kim-GGUF"
+    "htdemucs|htdemucs-42M-v1.0-F16.gguf|0531c009533f69d292f71263815d447ce23224062fbf6335db19d3577efb87c7|https://huggingface.co/thepatch/htdemucs-GGUF/resolve/main/htdemucs-42M-v1.0-F16.gguf|drums,bass,other,vocals|MIT|thepatch/htdemucs-GGUF|2.0"
+    "mel_band_roformer_kim|mel_band_roformer_kim-0.2B-v1.0-F16.gguf|096e097b66367654c9b909979a55cf873a7a4d784f4599d4754ff420492ee139|https://huggingface.co/thepatch/mel-band-roformer-kim-GGUF/resolve/main/mel_band_roformer_kim-0.2B-v1.0-F16.gguf|vocals,instrumental|MIT|thepatch/mel-band-roformer-kim-GGUF|1.0"
 )
 
 # Writes the initializer list consumed by src/inference/src/ModelCatalog.cpp.
@@ -17,7 +21,7 @@ function(stem_editor_generate_model_catalog output_file)
     foreach(entry IN LISTS STEM_EDITOR_MODEL_ENTRIES)
         string(REPLACE "|" ";" fields "${entry}")
         list(LENGTH fields field_count)
-        if(NOT field_count EQUAL 7)
+        if(NOT field_count EQUAL 8)
             message(FATAL_ERROR "Malformed model entry (${field_count} fields): ${entry}")
         endif()
 
@@ -28,9 +32,10 @@ function(stem_editor_generate_model_catalog output_file)
         list(GET fields 4 model_stems)
         list(GET fields 5 model_license)
         list(GET fields 6 model_repo)
+        list(GET fields 7 model_pad)
 
         string(APPEND content
-            "MODEL_ENTRY(\"${model_id}\", \"${model_file}\", \"${model_sha256}\", \"${model_url}\", \"${model_stems}\", \"${model_license}\", \"${model_repo}\")\n")
+            "MODEL_ENTRY(\"${model_id}\", \"${model_file}\", \"${model_sha256}\", \"${model_url}\", \"${model_stems}\", \"${model_license}\", \"${model_repo}\", ${model_pad})\n")
     endforeach()
 
     file(WRITE "${output_file}" "${content}")

@@ -97,6 +97,11 @@ bool readWavFile(const std::filesystem::path& path, AudioBuffer& audio, WavForma
 }
 
 bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, std::string& error) {
+    return writeWavFile(path, audio, WavSampleFormat::Float32, error);
+}
+
+bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, WavSampleFormat format,
+                  std::string& error) {
     error.clear();
 
     if (!audio.isValid() || audio.numSamples <= 0) {
@@ -109,12 +114,14 @@ bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, std
         std::filesystem::create_directories(path.parent_path(), ec);
     }
 
+    const bool useFloat = format == WavSampleFormat::Float32;
+
     drwav_data_format outputFormat{};
     outputFormat.container = drwav_container_riff;
-    outputFormat.format = DR_WAVE_FORMAT_IEEE_FLOAT;
+    outputFormat.format = useFloat ? DR_WAVE_FORMAT_IEEE_FLOAT : DR_WAVE_FORMAT_PCM;
     outputFormat.channels = static_cast<drwav_uint32>(audio.numChannels);
     outputFormat.sampleRate = static_cast<drwav_uint32>(audio.sampleRate);
-    outputFormat.bitsPerSample = 32;
+    outputFormat.bitsPerSample = useFloat ? 32 : 24;
 
     drwav wav;
 #if defined(_WIN32)

@@ -14,11 +14,23 @@
 
 #include "../third_party/libstems_v1.h"
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace stem_editor {
 namespace {
 
 #if defined(_WIN32)
 constexpr const char* kLibraryName = "stems.dll";
+constexpr const wchar_t* kRuntimeRegistryKey = L"Software\\StemEditorDev\\StemEditor";
+constexpr const wchar_t* kRuntimeRegistryValue = L"RuntimeDir";
 #elif defined(__APPLE__)
 constexpr const char* kLibraryName = "libstems.dylib";
 #else
@@ -37,14 +49,78 @@ std::string messageOf(const stems_error_v1& error) {
     return "status " + std::to_string(static_cast<int>(error.code));
 }
 
+// Where an installer would register the runtime once it lives outside the dev workspace. The value
+// is only a hint: it is ignored when the DLL is not there, because a stale key must not break a
+// working dev tree.
+std::filesystem::path installedRuntimeDirectory() {
+#if defined(_WIN32)
+    std::wstring buffer(1024, L'\0');
+    DWORD size = static_cast<DWORD>(buffer.size() * sizeof(wchar_t));
+    const auto status = RegGetValueW(HKEY_CURRENT_USER, kRuntimeRegistryKey, kRuntimeRegistryValue,
+                                     RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, buffer.data(),
+                                     &size);
+    if (status == ERROR_SUCCESS && size > sizeof(wchar_t)) {
+        buffer.resize(size / sizeof(wchar_t));
+        while (!buffer.empty() && buffer.back() == L'\0') {
+            buffer.pop_back();
+        }
+        if (!buffer.empty()) {
+            std::error_code ec;
+            const std::filesystem::path path(buffer);
+            if (std::filesystem::exists(path / kLibraryName, ec)) {
+                return path;
+            }
+        }
+    }
+#endif
+    return {};
+}
+
+std::filesystem::path compileTimeRuntimeDirectory() {
+#if defined(STEM_EDITOR_DEFAULT_STEMS_RUNTIME_DIR)
+    return std::filesystem::path(STEM_EDITOR_DEFAULT_STEMS_RUNTIME_DIR);
+#else
+    return {};
+#endif
+}
+
 } // namespace
 
 std::filesystem::path defaultStemsRuntimeDirectory() {
-#if defined(STEM_EDITOR_DEFAULT_STEMS_RUNTIME_DIR)
-    return resolveEnvOrDefault("STEM_EDITOR_STEMS_RUNTIME_DIR", STEM_EDITOR_DEFAULT_STEMS_RUNTIME_DIR);
-#else
-    return resolveEnvOrDefault("STEM_EDITOR_STEMS_RUNTIME_DIR", "");
-#endif
+    return resolveStemsRuntimeDirectory();
+}
+
+std::filesystem::path resolveStemsRuntimeDirectory(std::string* error) {
+    // 1. Explicit override (scripts, tests, a portable install).
+    const auto fromEnv =
+        resolveEnvOrDefault("STEM_EDITOR_STEMS_RUNTIME_DIR", "");
+    std::error_code ec;
+    if (!fromEnv.empty() && std::filesystem::exists(fromEnv / kLibraryName, ec)) {
+        return fromEnv;
+    }
+    if (!fromEnv.empty()) {
+        // A set-but-empty override must not silently fall through to another runtime: the user asked
+        // for that directory. Fall through only because the DLL is missing, and say so.
+        if (error != nullptr) {
+            *error = "STEM_EDITOR_STEMS_RUNTIME_DIR=" + fromEnv.string() +
+                     " does not contain " + kLibraryName;
+        }
+        return fromEnv;
+    }
+
+    // 2. An installed runtime (written by an installer, on any drive; never beside the .vst3).
+    const auto installed = installedRuntimeDirectory();
+    if (!installed.empty()) {
+        return installed;
+    }
+
+    // 3. The dev workspace default from CMake.
+    const auto compileTime = compileTimeRuntimeDirectory();
+    if (error != nullptr && (compileTime.empty() || !std::filesystem::exists(compileTime / kLibraryName, ec))) {
+        *error = "no stems runtime found (run: scripts\\fetch_runtime.cmd, or set "
+                 "STEM_EDITOR_STEMS_RUNTIME_DIR)";
+    }
+    return compileTime;
 }
 
 struct StemsCppSeparator::Impl {
@@ -120,11 +196,12 @@ bool StemsCppSeparator::load(std::string& error) {
     error.clear();
     impl_->unload();
 
-    const auto runtimeDir = defaultStemsRuntimeDirectory();
+    std::string resolveError;
+    const auto runtimeDir = resolveStemsRuntimeDirectory(&resolveError);
     const auto libraryPath = runtimeDir / kLibraryName;
 
     if (runtimeDir.empty()) {
-        error = "no stems runtime directory configured";
+        error = resolveError.empty() ? "no stems runtime directory configured" : resolveError;
         impl_->lastError = error;
         return false;
     }
@@ -354,6 +431,48 @@ bool StemsCppSeparator::separate(const SeparationRequest& request, StemResult& r
     }
 
     api->result_free(&stemsResult);
+    return true;
+}
+
+bool StemsCppSeparator::warmUp(std::string& error, const CancelCallback& shouldCancel) {
+    error.clear();
+
+    if (impl_->context == nullptr) {
+        error = "runtime not loaded";
+        return false;
+    }
+
+    // One model segment of very quiet deterministic noise: it exercises the same shapes the first
+    // real job will use (including the Vulkan pipeline build) without making a sound.
+    const auto segment = impl_->segment > 0 ? impl_->segment
+                                            : static_cast<std::int64_t>(44100.0 * 7.8);
+    if (segment <= 0) {
+        error = "runtime reported no segment size";
+        return false;
+    }
+
+    AudioBuffer noise(2, segment, 44100.0);
+    std::uint32_t state = 0x5EED1234u;
+    for (int c = 0; c < noise.numChannels(); ++c) {
+        float* data = noise.channelData(c);
+        for (std::int64_t i = 0; i < segment; ++i) {
+            state = state * 1664525u + 1013904223u;
+            const auto unit = static_cast<float>((state >> 9) & 0x7FFFu) / 32768.0f;
+            data[i] = (unit * 2.0f - 1.0f) * 1.0e-3f;
+        }
+    }
+
+    SeparationRequest request;
+    request.input = noise.view();
+    request.shifts = 0;
+    request.overlap = -1.0f;
+    request.seed = 0x5EEDu;
+
+    StemResult result;
+    if (!separate(request, result, {}, shouldCancel)) {
+        error = impl_->lastError.empty() ? "warm-up separation failed" : impl_->lastError;
+        return false;
+    }
     return true;
 }
 
