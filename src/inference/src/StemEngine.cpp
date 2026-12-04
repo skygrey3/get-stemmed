@@ -28,6 +28,16 @@ std::shared_ptr<AudioBuffer> resampled(const AudioBuffer& source, double targetR
     return buffer;
 }
 
+// Worker-thread helper: the envelope of one buffer, ready for the view to read.
+std::shared_ptr<const PeakCache> peaksFor(const AudioBuffer& audio) {
+    auto peaks = std::make_shared<PeakCache>();
+    if (audio.numSamples() <= 0 || audio.numChannels() <= 0) {
+        return peaks;
+    }
+    peaks->build(audio.view(), PeakCache::recommendedBucketSize(audio.numSamples()));
+    return peaks;
+}
+
 } // namespace
 
 StemEngine::StemEngine(SnapshotExchange<PlaybackSnapshot>& exchange, Options options)
@@ -152,6 +162,16 @@ std::shared_ptr<const AudioBuffer> StemEngine::mixBuffer() const {
 std::vector<std::shared_ptr<const AudioBuffer>> StemEngine::stemBuffers() const {
     std::lock_guard<std::mutex> lock(documentMutex_);
     return document_.stems;
+}
+
+std::shared_ptr<const PeakCache> StemEngine::mixPeaks() const {
+    std::lock_guard<std::mutex> lock(documentMutex_);
+    return hasDocument_ ? document_.mixPeaks : nullptr;
+}
+
+std::vector<std::shared_ptr<const PeakCache>> StemEngine::stemPeaks() const {
+    std::lock_guard<std::mutex> lock(documentMutex_);
+    return document_.stemPeaks;
 }
 
 std::vector<std::filesystem::path> StemEngine::stemExports() const {
@@ -341,6 +361,9 @@ void StemEngine::runLoad(const Job& job) {
     document.sourceRate = audio.sampleRate();
     document.length = audio.numSamples();
     document.mix = std::make_shared<AudioBuffer>(std::move(audio));
+
+    // Build the envelope here. An editor open then binds it without a scan of the samples.
+    document.mixPeaks = peaksFor(*document.mix);
 
     const auto newId = document.id;
     const auto newSourceRate = document.sourceRate;
@@ -562,6 +585,13 @@ void StemEngine::runSeparate(const Job& job) {
         stems.push_back(std::make_shared<AudioBuffer>(std::move(target)));
     }
 
+    // Build one envelope per stem on this worker thread, before the document takes them.
+    std::vector<std::shared_ptr<const PeakCache>> stemPeaks;
+    stemPeaks.reserve(stems.size());
+    for (const auto& stem : stems) {
+        stemPeaks.push_back(peaksFor(*stem));
+    }
+
     {
         std::lock_guard<std::mutex> lock(documentMutex_);
         // A load that arrived while the model was running wins. This result belongs to a dead file.
@@ -570,6 +600,7 @@ void StemEngine::runSeparate(const Job& job) {
             return;
         }
         document_.stems = std::move(stems);
+        document_.stemPeaks = std::move(stemPeaks);
         document_.stemNames = names;
     }
 

@@ -590,8 +590,9 @@ void StemEditorAudioProcessorEditor::refreshDocument() {
     if (mix != shownMix_) {
         shownMix_ = mix;
         const auto file = processor_.currentFile();
-        waveform_.setDocument(mix, file.isEmpty() ? juce::String("no file")
-                                                  : juce::File(file).getFileName());
+        waveform_.setDocument(mix, engine.mixPeaks(),
+                              file.isEmpty() ? juce::String("no file")
+                                             : juce::File(file).getFileName());
     }
 
     auto stems = engine.stemBuffers();
@@ -599,13 +600,14 @@ void StemEditorAudioProcessorEditor::refreshDocument() {
         shownStems_ = stems;
 
         const auto names = engine.stemNames();
+        const auto peaks = engine.stemPeaks();
         std::vector<WaveformView::LaneData> lanes;
         lanes.reserve(stems.size());
         for (std::size_t index = 0; index < stems.size(); ++index) {
             lanes.push_back({index < names.size()
                                  ? juce::String(names[index])
                                  : "stem " + juce::String(static_cast<int>(index) + 1),
-                             stems[index]});
+                             stems[index], index < peaks.size() ? peaks[index] : nullptr});
         }
 
         waveform_.setStems(std::move(lanes));

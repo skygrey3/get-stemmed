@@ -4,6 +4,7 @@
 #include <dsp_core/PlaybackSnapshot.h>
 #include <dsp_core/RegionSlicer.h>
 #include <dsp_core/SnapshotExchange.h>
+#include <dsp_core/WaveformPeaks.h>
 #include <inference/StemExporter.h>
 #include <inference/StemSeparator.h>
 #include <inference/WavFile.h>
@@ -113,11 +114,16 @@ public:
         return sourceLength_.load(std::memory_order_acquire);
     }
 
-    // Immutable document buffers for the waveform view. The view builds its peak caches from these
-    // on the message thread. The buffers are shared with the audio snapshot and never change after
-    // publication.
+    // Immutable document buffers for the waveform view. The worker thread builds the peak caches
+    // with the buffers, so an editor open only binds the shared pointers. The buffers are shared
+    // with the audio snapshot and never change after publication.
     [[nodiscard]] std::shared_ptr<const AudioBuffer> mixBuffer() const;
     [[nodiscard]] std::vector<std::shared_ptr<const AudioBuffer>> stemBuffers() const;
+
+    // Peak envelopes that match mixBuffer() and stemBuffers(). The worker thread builds them right
+    // after a decode and right after a separation.
+    [[nodiscard]] std::shared_ptr<const PeakCache> mixPeaks() const;
+    [[nodiscard]] std::vector<std::shared_ptr<const PeakCache>> stemPeaks() const;
 
     // The newest exported file per stem of the last separation, in model order.
     [[nodiscard]] std::vector<std::filesystem::path> stemExports() const;
@@ -157,6 +163,8 @@ private:
         std::string label;
         std::shared_ptr<const AudioBuffer> mix;
         std::vector<std::shared_ptr<const AudioBuffer>> stems;
+        std::shared_ptr<const PeakCache> mixPeaks;
+        std::vector<std::shared_ptr<const PeakCache>> stemPeaks;
         std::vector<std::string> stemNames;
         double sourceRate = 0.0;
         std::int64_t length = 0;

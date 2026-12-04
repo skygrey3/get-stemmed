@@ -29,7 +29,8 @@ WaveformView::WaveformView() {
     setOpaque(true);
 }
 
-void WaveformView::setDocument(std::shared_ptr<const AudioBuffer> mix, const juce::String& name) {
+void WaveformView::setDocument(std::shared_ptr<const AudioBuffer> mix,
+                               std::shared_ptr<const PeakCache> peaks, const juce::String& name) {
     if (lanes_.empty()) {
         lanes_.push_back(Lane{});
     }
@@ -39,9 +40,9 @@ void WaveformView::setDocument(std::shared_ptr<const AudioBuffer> mix, const juc
     lane.isStem = false;
     lane.colour = stem_editor::theme::accent;
 
-    if (lane.buffer != mix) {
+    if (lane.buffer != mix || lane.peaks != peaks) {
         lane.buffer = std::move(mix);
-        rebuildPeaks(lane);
+        bindPeaks(lane, peaks);
     }
 
     const auto total = lane.buffer != nullptr ? lane.buffer->numSamples() : 0;
@@ -68,9 +69,9 @@ void WaveformView::setStems(std::vector<LaneData> stems) {
         lane.isStem = true;
         lane.name = stems[i].name;
         lane.colour = stem_editor::theme::stemColours[i % 4];
-        if (lane.buffer != stems[i].buffer) {
+        if (lane.buffer != stems[i].buffer || lane.peaks != stems[i].peaks) {
             lane.buffer = std::move(stems[i].buffer);
-            rebuildPeaks(lane);
+            bindPeaks(lane, stems[i].peaks);
         }
     }
 
@@ -90,14 +91,13 @@ void WaveformView::clear() {
     repaint();
 }
 
-void WaveformView::rebuildPeaks(Lane& lane) {
-    lane.peaks.clear();
-    if (lane.buffer == nullptr || lane.buffer->numSamples() <= 0) {
-        return;
-    }
-
-    const auto bucket = PeakCache::recommendedBucketSize(lane.buffer->numSamples());
-    lane.peaks.build(lane.buffer->view(), bucket);
+void WaveformView::bindPeaks(Lane& lane, const std::shared_ptr<const PeakCache>& peaks) {
+    // The worker thread owns each envelope. Bind it only when it describes this buffer, because a
+    // stale cache would draw the wrong clip.
+    const bool matches = peaks != nullptr && lane.buffer != nullptr &&
+                         peaks->totalSamples() == lane.buffer->numSamples() &&
+                         peaks->numChannels() == lane.buffer->numChannels();
+    lane.peaks = matches ? peaks : nullptr;
 }
 
 void WaveformView::setSelection(std::int64_t start, std::int64_t end) {
@@ -307,11 +307,19 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
     graphics.drawHorizontalLine(wave.getCentreY(), static_cast<float>(wave.getX()),
                                 static_cast<float>(wave.getRight()));
 
-    if (lane.buffer == nullptr || lane.peaks.isEmpty()) {
+    if (lane.buffer == nullptr) {
         graphics.setColour(stem_editor::theme::dimText.withAlpha(0.45f));
         graphics.setFont(juce::FontOptions(11.0f));
         graphics.drawText(lane.isStem ? "not separated yet" : "no audio",
                           wave.withTrimmedRight(12), juce::Justification::centredRight, false);
+        return;
+    }
+
+    if (lane.peaks == nullptr || lane.peaks->isEmpty()) {
+        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.45f));
+        graphics.setFont(juce::FontOptions(11.0f));
+        graphics.drawText("waveform not ready", wave.withTrimmedRight(12),
+                          juce::Justification::centredRight, false);
         return;
     }
 
@@ -322,7 +330,7 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
     const auto blockTop = wave.getY() + (wave.getHeight() - subHeight * channels) / 2;
 
     const auto spp = mapping_.samplesPerPixel();
-    const auto level = lane.peaks.levelForSamplesPerPixel(spp);
+    const auto level = lane.peaks->levelForSamplesPerPixel(spp);
 
     graphics.saveState();
     graphics.reduceClipRegion(wave);
@@ -370,7 +378,7 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
         for (int x = 0; x < sub.getWidth(); ++x) {
             const auto s0 = static_cast<std::int64_t>(std::floor(mapping_.sampleForX(x)));
             const auto s1 = static_cast<std::int64_t>(std::ceil(mapping_.sampleForX(x + 1)));
-            const auto peak = lane.peaks.range(c, s0, s1, level);
+            const auto peak = lane.peaks->range(c, s0, s1, level);
 
             const auto top = mid - peak.max * half;
             const auto bottom = mid - peak.min * half;
@@ -466,8 +474,8 @@ void WaveformView::drawOverview(juce::Graphics& graphics) const {
 
     if (!lanes_.empty()) {
         const auto& lane = lanes_.front();
-        if (!lane.peaks.isEmpty()) {
-            const auto level = std::max(0, lane.peaks.levelCount() - 1);
+        if (lane.peaks != nullptr && !lane.peaks->isEmpty()) {
+            const auto level = std::max(0, lane.peaks->levelCount() - 1);
             const auto mid = static_cast<float>(area.getCentreY());
             const auto half = static_cast<float>(area.getHeight()) * 0.42f;
             const auto total = static_cast<double>(mapping_.totalSamples());
@@ -476,7 +484,7 @@ void WaveformView::drawOverview(juce::Graphics& graphics) const {
             for (int x = 0; x < area.getWidth(); ++x) {
                 const auto s0 = static_cast<std::int64_t>(total * x / area.getWidth());
                 const auto s1 = static_cast<std::int64_t>(total * (x + 1) / area.getWidth());
-                const auto peak = lane.peaks.range(0, s0, s1, level);
+                const auto peak = lane.peaks->range(0, s0, s1, level);
                 const auto top = mid - peak.max * half;
                 const auto bottom = mid - peak.min * half;
                 graphics.fillRect(area.getX() + x, static_cast<int>(top), 1,

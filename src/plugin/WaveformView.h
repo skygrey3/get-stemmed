@@ -12,19 +12,22 @@
 #include <vector>
 
 // Edison-style stacked waveform view: the loaded clip on top, one lane per separated stem below.
-// Draws from immutable peak caches (mipmapped, built on the message thread), owns zoom/pan, the
-// regional selection and the playhead. It never touches the audio thread or the disk.
+// Draws from immutable peak caches that the worker thread builds, owns zoom/pan, the regional
+// selection and the playhead. It never touches the audio thread or the disk, and it never scans
+// samples on the message thread.
 class WaveformView final : public juce::Component {
 public:
     struct LaneData {
         juce::String name;
         std::shared_ptr<const stem_editor::AudioBuffer> buffer;
+        std::shared_ptr<const stem_editor::PeakCache> peaks;
     };
 
     WaveformView();
     ~WaveformView() override = default;
 
-    void setDocument(std::shared_ptr<const stem_editor::AudioBuffer> mix, const juce::String& name);
+    void setDocument(std::shared_ptr<const stem_editor::AudioBuffer> mix,
+                     std::shared_ptr<const stem_editor::PeakCache> peaks, const juce::String& name);
     void setStems(std::vector<LaneData> stems);
     void clear();
 
@@ -66,15 +69,17 @@ private:
     struct Lane {
         juce::String name;
         std::shared_ptr<const stem_editor::AudioBuffer> buffer;
-        stem_editor::PeakCache peaks;
+        std::shared_ptr<const stem_editor::PeakCache> peaks;
         bool isStem = false;
         juce::Colour colour;
     };
 
-    void rebuildPeaks(Lane& lane);
+    void bindPeaks(Lane& lane, const std::shared_ptr<const stem_editor::PeakCache>& peaks);
     void drawLane(juce::Graphics& graphics, int index, juce::Rectangle<int> bounds) const;
     void drawSelection(juce::Graphics& graphics) const;
+    void drawPlayhead(juce::Graphics& graphics) const;
     void drawOverview(juce::Graphics& graphics) const;
+    void dragOverviewTo(int x);
 
     [[nodiscard]] juce::Rectangle<int> laneArea() const;
     [[nodiscard]] juce::Rectangle<int> waveArea() const;
@@ -102,5 +107,6 @@ private:
     DragMode drag_ = DragMode::None;
     std::int64_t anchorSample_ = 0;
     int dragStartX_ = 0;
+    double overviewGrabOffset_ = 0.0;
     std::int64_t dragStartSelection_ = 0;
 };

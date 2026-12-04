@@ -18,7 +18,9 @@ class StemEditorAudioProcessor;
 class StemDragHandle final : public juce::Component, public juce::SettableTooltipClient {
 public:
     StemDragHandle() {
-        setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+        // A standard four-way move cursor costs nothing to create. The hand image cursor costs
+        // about 100 ms on Windows, and an editor open would pay it every time.
+        setMouseCursor(juce::MouseCursor::UpDownLeftRightResizeCursor);
         setText("DRAG");
     }
 
