@@ -117,6 +117,49 @@ double TimelineMapping::viewStartFraction() const noexcept {
     return clampd(viewStart_ / span, 0.0, 1.0);
 }
 
+double TimelineMapping::maxScrollSamples() const noexcept {
+    return std::max(0.0, static_cast<double>(totalSamples_) - visibleSamples());
+}
+
+TimelineMapping::ScrollThumb TimelineMapping::scrollThumb(double barLeft, double barWidth,
+                                                          double minThumbWidth) const noexcept {
+    ScrollThumb thumb;
+    if (!(barWidth > 0.0)) {
+        return thumb;
+    }
+
+    const auto minimum = clampd(minThumbWidth, 0.0, barWidth);
+    thumb.width = clampd(visibleFraction() * barWidth, minimum, barWidth);
+
+    // The thumb travels only inside the track that the bar leaves free.
+    const auto travel = std::max(0.0, barWidth - thumb.width);
+    const auto scroll = maxScrollSamples();
+    const auto norm = scroll > 0.0 ? clampd(viewStart_ / scroll, 0.0, 1.0) : 0.0;
+    thumb.left = barLeft + norm * travel;
+    return thumb;
+}
+
+double TimelineMapping::viewStartForThumbLeft(double thumbLeft, double barLeft, double barWidth,
+                                               double minThumbWidth) const noexcept {
+    const auto thumb = scrollThumb(barLeft, barWidth, minThumbWidth);
+    const auto travel = std::max(0.0, barWidth - thumb.width);
+    if (!(travel > 0.0)) {
+        return 0.0;
+    }
+
+    const auto norm = clampd((thumbLeft - barLeft) / travel, 0.0, 1.0);
+    return clampd(norm * maxScrollSamples(), 0.0, maxScrollSamples());
+}
+
+void TimelineMapping::setViewStartSamples(double startSample) noexcept {
+    viewStart_ = startSample;
+    clamp();
+}
+
+bool TimelineMapping::isSampleVisible(double sample) const noexcept {
+    return totalSamples_ > 0 && sample >= viewStart_ && sample <= viewEndSamples();
+}
+
 void TimelineMapping::setViewFractions(double startFraction, double visibleFraction) {
     if (totalSamples_ <= 0 || !(viewWidth_ > 0.0)) {
         return;

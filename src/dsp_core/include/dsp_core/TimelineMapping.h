@@ -39,10 +39,30 @@ public:
     [[nodiscard]] double viewStartFraction() const noexcept;
     void setViewFractions(double startFraction, double visibleFraction);
 
+    // Overview scrollbar geometry. The thumb never leaves the bar. It keeps at least
+    // `minThumbWidth` pixels and never grows past `barWidth`.
+    struct ScrollThumb {
+        double left = 0.0;
+        double width = 0.0;
+    };
+
+    [[nodiscard]] ScrollThumb scrollThumb(double barLeft, double barWidth,
+                                          double minThumbWidth) const noexcept;
+
+    // Inverse of scrollThumb: the view start that puts the thumb left edge at `thumbLeft`.
+    [[nodiscard]] double viewStartForThumbLeft(double thumbLeft, double barLeft, double barWidth,
+                                               double minThumbWidth) const noexcept;
+
+    void setViewStartSamples(double startSample) noexcept;
+
+    // True when `sample` lies inside the visible span. The view draws the playhead line only then.
+    [[nodiscard]] bool isSampleVisible(double sample) const noexcept;
+
     void clamp() noexcept;
 
 private:
     [[nodiscard]] double fitSamplesPerPixel() const noexcept;
+    [[nodiscard]] double maxScrollSamples() const noexcept;
 
     std::int64_t totalSamples_ = 0;
     double sampleRate_ = 0.0;

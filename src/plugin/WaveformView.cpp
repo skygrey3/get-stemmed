@@ -13,6 +13,7 @@ constexpr int kOverviewHeight = 18;
 constexpr int kMaxChannelHeight = 150;
 constexpr int kHandleTolerance = 6;
 constexpr double kMinSelectionPixels = 1.0;
+constexpr double kMinThumbWidth = 10.0;
 
 juce::String secondsLabel(std::int64_t samples, double rate) {
     if (!(rate > 0.0)) {
@@ -126,11 +127,15 @@ void WaveformView::setPlayheadSamples(std::int64_t sample) {
     playhead_ = sample;
     const auto newX = static_cast<int>(xForSample(sample));
 
-    auto area = waveArea();
+    // Repaint only inside the plot. A line that sits off screen must not dirty the legend.
+    const auto area = waveArea();
+    const auto stripe = [&area](int x) {
+        return area.withX(x - 2).withWidth(5).getIntersection(area);
+    };
     if (oldX >= 0) {
-        repaint(area.withX(oldX - 2).withWidth(5));
+        repaint(stripe(oldX));
     }
-    repaint(area.withX(newX - 2).withWidth(5));
+    repaint(stripe(newX));
 }
 
 void WaveformView::setLoopEnabled(bool enabled) {
@@ -246,14 +251,12 @@ void WaveformView::paint(juce::Graphics& graphics) {
         drawLane(graphics, i, laneBounds(i));
     }
 
-    drawSelection(graphics);
-
-    if (playhead_ >= 0 && playhead_ <= mapping_.totalSamples()) {
-        const auto x = static_cast<float>(xForSample(playhead_));
-        auto area = waveArea();
-        graphics.setColour(stem_editor::theme::playhead.withAlpha(0.85f));
-        graphics.fillRect(juce::Rectangle<float>(x - 0.5f, static_cast<float>(area.getY()), 1.5f,
-                                                 static_cast<float>(area.getHeight())));
+    // The plot owns every time-based element. The legend and the strip controls keep their paint.
+    {
+        juce::Graphics::ScopedSaveState clipped(graphics);
+        graphics.reduceClipRegion(waveArea());
+        drawSelection(graphics);
+        drawPlayhead(graphics);
     }
 
     drawOverview(graphics);
@@ -463,6 +466,22 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
     }
 }
 
+void WaveformView::drawPlayhead(juce::Graphics& graphics) const {
+    if (playhead_ < 0 || !mapping_.isSampleVisible(static_cast<double>(playhead_))) {
+        return;
+    }
+
+    const auto area = waveArea();
+    const auto x = static_cast<float>(xForSample(playhead_));
+    if (x < static_cast<float>(area.getX()) || x > static_cast<float>(area.getRight())) {
+        return;
+    }
+
+    graphics.setColour(stem_editor::theme::playhead.withAlpha(0.85f));
+    graphics.fillRect(juce::Rectangle<float>(x - 0.5f, static_cast<float>(area.getY()), 1.5f,
+                                             static_cast<float>(area.getHeight())));
+}
+
 void WaveformView::drawOverview(juce::Graphics& graphics) const {
     auto area = overviewArea();
     if (area.isEmpty()) {
@@ -494,12 +513,15 @@ void WaveformView::drawOverview(juce::Graphics& graphics) const {
     }
 
     if (mapping_.totalSamples() > 0) {
-        const auto start = static_cast<float>(mapping_.viewStartFraction());
-        const auto visible = static_cast<float>(mapping_.visibleFraction());
-        juce::Rectangle<float> viewport(static_cast<float>(area.getX()) + start * area.getWidth(),
-                                        static_cast<float>(area.getY()),
-                                        std::max(4.0f, visible * area.getWidth()),
-                                        static_cast<float>(area.getHeight()));
+        // The thumb stays inside the bar at every zoom level. Its width never drops below the grab
+        // minimum, so the right end never leaves the visible track.
+        const auto thumb = mapping_.scrollThumb(static_cast<double>(area.getX()),
+                                                static_cast<double>(area.getWidth()),
+                                                kMinThumbWidth);
+        const juce::Rectangle<float> viewport(static_cast<float>(thumb.left),
+                                              static_cast<float>(area.getY()),
+                                              static_cast<float>(thumb.width),
+                                              static_cast<float>(area.getHeight()));
         graphics.setColour(stem_editor::theme::accent.withAlpha(0.18f));
         graphics.fillRect(viewport);
         graphics.setColour(stem_editor::theme::accent.withAlpha(0.8f));
@@ -512,6 +534,29 @@ void WaveformView::resized() {
     repaint();
 }
 
+void WaveformView::dragOverviewTo(int x) {
+    const auto bar = overviewArea();
+    if (bar.isEmpty() || mapping_.totalSamples() <= 0) {
+        return;
+    }
+
+    // Map the pointer across the thumb travel, not across the whole bar. The mapping keeps the
+    // view start inside the clip, so an over-drag stops at either end.
+    const auto barLeft = static_cast<double>(bar.getX());
+    const auto barWidth = static_cast<double>(bar.getWidth());
+    const auto thumb = mapping_.scrollThumb(barLeft, barWidth, kMinThumbWidth);
+    const auto travel = std::max(0.0, barWidth - thumb.width);
+    const auto thumbLeft =
+        std::clamp(static_cast<double>(x) - overviewGrabOffset_, barLeft, barLeft + travel);
+
+    mapping_.setViewStartSamples(
+        mapping_.viewStartForThumbLeft(thumbLeft, barLeft, barWidth, kMinThumbWidth));
+    repaint();
+    if (onViewChanged) {
+        onViewChanged();
+    }
+}
+
 void WaveformView::mouseDown(const juce::MouseEvent& event) {
     if (auto* parent = getParentComponent()) {
         parent->grabKeyboardFocus();
@@ -521,10 +566,18 @@ void WaveformView::mouseDown(const juce::MouseEvent& event) {
 
     if (overviewArea().contains(position)) {
         drag_ = DragMode::Overview;
-        mapping_.centerOnSample(mapping_.totalSamples() *
-                                static_cast<double>(position.getX() - overviewArea().getX()) /
-                                std::max(1, overviewArea().getWidth()));
-        repaint();
+
+        const auto bar = overviewArea();
+        const auto thumb = mapping_.scrollThumb(static_cast<double>(bar.getX()),
+                                                static_cast<double>(bar.getWidth()),
+                                                kMinThumbWidth);
+        const auto x = static_cast<double>(position.getX());
+        const bool onThumb = x >= thumb.left && x <= thumb.left + thumb.width;
+
+        // A grab inside the thumb keeps its offset. A click elsewhere centres the thumb on the
+        // pointer, so the view jumps to that point.
+        overviewGrabOffset_ = onThumb ? x - thumb.left : thumb.width * 0.5;
+        dragOverviewTo(position.getX());
         return;
     }
 
@@ -594,13 +647,7 @@ void WaveformView::mouseDrag(const juce::MouseEvent& event) {
         break;
 
     case DragMode::Overview:
-        mapping_.centerOnSample(mapping_.totalSamples() *
-                                static_cast<double>(position.getX() - overviewArea().getX()) /
-                                std::max(1, overviewArea().getWidth()));
-        repaint();
-        if (onViewChanged) {
-            onViewChanged();
-        }
+        dragOverviewTo(position.getX());
         break;
 
     case DragMode::None:
