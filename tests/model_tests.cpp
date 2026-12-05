@@ -270,6 +270,8 @@ TEST_CASE("the pinned model catalog is well formed", "[inference][catalog]") {
         CHECK(entry.url.rfind("https://", 0) == 0);
         CHECK(entry.license == "MIT");
         CHECK_FALSE(entry.stemNames().empty());
+        CHECK(entry.contextPadSeconds >= 1.0);
+        CHECK(entry.contextPadSeconds <= 5.0);
     }
 
     const auto* demucs = findModel("htdemucs");
@@ -528,6 +530,91 @@ TEST_CASE("a one second context pad reproduces the full-clip separation", "[mode
 
     SECTION("htdemucs") { checkModel("htdemucs", StemsDevice::Gpu); }
     SECTION("mel_band_roformer_kim") { checkModel("mel_band_roformer_kim", StemsDevice::Gpu); }
+}
+
+TEST_CASE("htdemucs context pad sweep: 1 s, 2 s and 4 s against the full-clip separation", "[model]") {
+    REQUIRE_MODEL("htdemucs", StemsDevice::Gpu, demucs);
+
+    // 16 s so a 4 s pad fits on both sides of the selection without being clamped by the clip.
+    const auto clip = makeMixClip(16.0);
+    const SelectionRange selection{static_cast<std::int64_t>(6.0 * kRate),
+                                   static_cast<std::int64_t>(9.0 * kRate)};
+
+    SeparationRequest fullRequest;
+    fullRequest.input = clip.view();
+    StemResult fullResult;
+    REQUIRE(demucs.separate(fullRequest, fullResult, {}, {}));
+
+    const auto* entry = findModel("htdemucs");
+    REQUIRE(entry != nullptr);
+
+    double worstAtOneSecond = 300.0;
+    double worstAtConfigured = 300.0;
+    double sumAtOneSecond = 0.0;
+    double sumAtConfigured = 0.0;
+    const double configured = entry->contextPadSeconds;
+
+    for (const double pad : {1.0, 2.0, 4.0}) {
+        const auto plan = planRegion(clip.numSamples(), selection, kRate, pad, 0.02);
+        REQUIRE(plan.isValid());
+        CHECK(plan.padded.length() == selection.length() + 2 * static_cast<std::int64_t>(pad * kRate));
+
+        const auto padded = extractPadded(clip.view(), plan);
+        SeparationRequest regionalRequest;
+        regionalRequest.input = padded.view();
+        StemResult regionalResult;
+        REQUIRE(demucs.separate(regionalRequest, regionalResult, {}, {}));
+        REQUIRE(regionalResult.stems.size() == fullResult.stems.size());
+
+        for (std::size_t index = 0; index < fullResult.stems.size(); ++index) {
+            const auto aligned = trimToSplice(regionalResult.stems[index], plan);
+            REQUIRE(aligned.numSamples() == plan.splice.length());
+
+            AudioBuffer core(fullResult.stems[index].numChannels(), selection.length(), kRate);
+            const auto offsetInSplice = selection.start - plan.splice.start;
+            for (int c = 0; c < core.numChannels(); ++c) {
+                std::copy_n(aligned.channelData(c) + offsetInSplice,
+                            static_cast<std::size_t>(selection.length()), core.channelData(c));
+            }
+
+            AudioBuffer reference(fullResult.stems[index].numChannels(), selection.length(), kRate);
+            for (int c = 0; c < reference.numChannels(); ++c) {
+                std::copy_n(fullResult.stems[index].channelData(c) + selection.start,
+                            static_cast<std::size_t>(selection.length()),
+                            reference.channelData(c));
+            }
+
+            const auto snr = snrDb(reference.view(), core.view());
+            recordMetric("htdemucs.pad" + std::to_string(static_cast<int>(pad)) + "." +
+                             fullResult.names[index] + ".snr_db",
+                         snr, "dB");
+
+            if (pad == 1.0) {
+                worstAtOneSecond = std::min(worstAtOneSecond, snr);
+                sumAtOneSecond += snr;
+            }
+            if (std::abs(pad - configured) < 1e-6) {
+                worstAtConfigured = std::min(worstAtConfigured, snr);
+                sumAtConfigured += snr;
+            }
+
+            CHECK(snr > 3.0);
+        }
+    }
+
+    const auto meanAtOneSecond = sumAtOneSecond / static_cast<double>(fullResult.stems.size());
+    const auto meanAtConfigured = sumAtConfigured / static_cast<double>(fullResult.stems.size());
+
+    recordMetric("htdemucs.pad_configured", configured, "s");
+    recordMetric("htdemucs.pad1_worst_snr_db", worstAtOneSecond, "dB");
+    recordMetric("htdemucs.pad1_mean_snr_db", meanAtOneSecond, "dB");
+    recordMetric("htdemucs.pad_configured_worst_snr_db", worstAtConfigured, "dB");
+    recordMetric("htdemucs.pad_configured_mean_snr_db", meanAtConfigured, "dB");
+
+    // The pad is a time budget: it must buy more context than one second does on average, while the
+    // weakest stem still clears the 3 dB bar.
+    CHECK(worstAtConfigured > 3.0);
+    CHECK(meanAtConfigured + 0.5 >= meanAtOneSecond);
 }
 
 TEST_CASE("progress is monotonic and cancellation lands within a segment", "[model]") {
