@@ -116,8 +116,10 @@ stem_editor_generate_model_catalog("${STEM_EDITOR_GENERATED_DIR}/model_catalog_d
 # ------------------------------------------------------------------------------
 add_library(dsp_core STATIC
     src/dsp_core/src/AudioBlock.cpp
+    src/dsp_core/src/AuditionTransport.cpp
     src/dsp_core/src/Crossfade.cpp
     src/dsp_core/src/RegionSlicer.cpp
+    src/dsp_core/src/Resampler.cpp
 )
 target_include_directories(dsp_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp_core/include
@@ -134,10 +136,16 @@ add_library(inference STATIC
     src/inference/src/DynamicLibrary.cpp
     src/inference/src/ModelCatalog.cpp
     src/inference/src/Sha256.cpp
+    src/inference/src/StemEngine.cpp
+    src/inference/src/StemExporter.cpp
     src/inference/src/StemSeparator.cpp
     src/inference/src/StemsCppSeparator.cpp
     src/inference/src/WavFile.cpp
 )
+if(WIN32)
+    # RegGetValueW, for the installed runtime location.
+    target_link_libraries(inference PRIVATE advapi32)
+endif()
 target_include_directories(inference
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src/inference/include
@@ -190,11 +198,13 @@ if(STEM_EDITOR_BUILD_PLUGIN)
     target_sources(StemEditor PRIVATE
         src/plugin/PluginProcessor.cpp
         src/plugin/PluginEditor.cpp
+        src/plugin/StemWorkerThread.cpp
     )
 
     target_compile_definitions(StemEditor PUBLIC
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        JUCE_USE_MP3AUDIOFORMAT=1
         JUCE_VST3_CAN_REPLACE_VST2=0
     )
 
@@ -233,10 +243,16 @@ if(STEM_EDITOR_BUILD_TESTS)
 
     add_executable(stem_editor_tests
         tests/app_paths_tests.cpp
+        tests/audition_transport_tests.cpp
         tests/crossfade_tests.cpp
         tests/model_tests.cpp
         tests/pipeline_tests.cpp
         tests/region_slicer_tests.cpp
+        tests/resampler_tests.cpp
+        tests/RtAllocationProbe.cpp
+        tests/snapshot_exchange_tests.cpp
+        tests/spsc_queue_tests.cpp
+        tests/stem_engine_tests.cpp
     )
     target_link_libraries(stem_editor_tests PRIVATE
         dsp_core
