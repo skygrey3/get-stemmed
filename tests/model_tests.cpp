@@ -221,6 +221,60 @@ Acquired acquire(const std::string& modelId, StemsDevice device) {
 }
 
 // Skips when the model tests are off, the model is absent, or the runtime cannot load.
+// RMS of one channel in dBFS.
+double dbOfRms(const AudioBuffer& buffer, int channel) {
+    double energy = 0.0;
+    for (std::int64_t i = 0; i < buffer.numSamples(); ++i) {
+        const double value = buffer.channelData(channel)[i];
+        energy += value * value;
+    }
+    const auto mean = energy / static_cast<double>(std::max<std::int64_t>(1, buffer.numSamples()));
+    return 10.0 * std::log10(std::max(1e-12, mean));
+}
+
+// How similar the two channels of a buffer are. ~1 means mono (or a collapse), ~0 means the stereo
+// image survived. A channel swap on an asymmetric clip shows up here too.
+double channelCorrelation(const AudioBuffer& buffer) {
+    if (buffer.numChannels() < 2) {
+        return 1.0;
+    }
+
+    double left = 0.0;
+    double right = 0.0;
+    double cross = 0.0;
+    for (std::int64_t i = 0; i < buffer.numSamples(); ++i) {
+        const double l = buffer.channelData(0)[i];
+        const double r = buffer.channelData(1)[i];
+        left += l * l;
+        right += r * r;
+        cross += l * r;
+    }
+
+    if (left <= 1e-12 || right <= 1e-12) {
+        return 1.0; // one side is silent: nothing to compare
+    }
+    return std::abs(cross / std::sqrt(left * right));
+}
+
+// A clip whose channels share almost nothing: 220 Hz + a 3 kHz partial on the left, 880 Hz + 6 kHz on
+// the right. Any interleave, stride or channel-copy bug makes the channels collapse into each other.
+AudioBuffer makeAsymmetricClip(double seconds) {
+    const auto frames = static_cast<std::int64_t>(seconds * kRate);
+    AudioBuffer buffer(2, frames, kRate);
+
+    for (std::int64_t i = 0; i < frames; ++i) {
+        const double t = static_cast<double>(i) / kRate;
+        buffer.channelData(0)[i] =
+            static_cast<float>(0.40 * std::sin(kTwoPi * 220.0 * t) +
+                               0.12 * std::sin(kTwoPi * 3000.0 * t));
+        buffer.channelData(1)[i] =
+            static_cast<float>(0.40 * std::sin(kTwoPi * 880.0 * t + 0.7) +
+                               0.10 * std::sin(kTwoPi * 6000.0 * t + 0.3));
+    }
+
+    return buffer;
+}
+
 #define REQUIRE_MODEL(model_id, device, name)                                                  \
     if (!kModelTestsEnabled) {                                                                 \
         SKIP("model tests are disabled in this preset");                                       \
@@ -705,6 +759,19 @@ TEST_CASE("vulkan is faster than the cpu backend on the same clip", "[model]") {
         CHECK(cpuSeconds > 0.0);
         CHECK(countNonFinite(gpuResult.stems.front().view()) == 0);
         CHECK(countNonFinite(cpuResult.stems.front().view()) == 0);
+
+        // Same model, same input: the two backends must produce the same music. A Vulkan F16
+        // artifact (or a driver bug) would show up as a large disagreement here, not as silence.
+        REQUIRE(gpuResult.stems.size() == cpuResult.stems.size());
+        for (std::size_t index = 0; index < gpuResult.stems.size(); ++index) {
+            const auto& gpuStem = gpuResult.stems[index];
+            const auto& cpuStem = cpuResult.stems[index];
+            const auto agreement = snrDb(gpuStem.view(), cpuStem.view(), 0, gpuStem.numSamples());
+            recordMetric(modelId + ".gpu_vs_cpu_" + gpuResult.names[index] + "_db", agreement,
+                         "dB");
+            INFO(modelId << " stem " << index << " agreement " << agreement << " dB");
+            CHECK(agreement > 12.0);
+        }
     };
 
     SECTION("htdemucs") { timeModel("htdemucs"); }
@@ -780,4 +847,41 @@ TEST_CASE("a regional ConstantGain splice of the instrumental leaves the rest of
     const auto reconstructionSnr = snrDb(mixCore.view(), reconstruction.view());
     recordMetric("kim_regional.vocals_plus_instrumental_snr_db", reconstructionSnr, "dB");
     CHECK(reconstructionSnr > 40.0);
+}
+
+TEST_CASE("separation keeps an asymmetric stereo image intact", "[model]") {
+    REQUIRE_MODEL("htdemucs", StemsDevice::Gpu, demucs);
+
+    const auto clip = makeAsymmetricClip(4.0);
+    REQUIRE(channelCorrelation(clip) < 0.2); // the fixture itself must be asymmetric
+
+    SeparationRequest request;
+    request.input = clip.view();
+    request.seed = 5;
+
+    StemResult result;
+    REQUIRE(demucs.separate(request, result, {}, {}));
+    REQUIRE(!result.stems.empty());
+
+    for (const auto& stem : result.stems) {
+        CHECK(countNonFinite(stem.view()) == 0);
+    }
+
+    // The invariant that a channel swap, a mono collapse or a stride bug breaks: the stems must add
+    // back up to the *same* stereo clip, with both channels carrying their own energy.
+    const auto sum = sumStems(result.stems);
+    REQUIRE(sum.numChannels() == clip.numChannels());
+
+    const auto sumSnr = snrDb(clip.view(), sum.view(), 0, clip.numSamples());
+    recordMetric("asymmetric.stems_sum_snr_db", sumSnr, "dB");
+    CHECK(sumSnr > 10.0);
+
+    for (int c = 0; c < clip.numChannels(); ++c) {
+        const auto sourceRms = dbOfRms(clip, c);
+        const auto sumRms = dbOfRms(sum, c);
+        recordMetric("asymmetric.channel_" + std::to_string(c) + "_delta_db", sumRms - sourceRms,
+                     "dB");
+        CHECK(std::abs(sumRms - sourceRms) < 3.0);
+        CHECK(sumRms > -40.0); // neither channel was dropped
+    }
 }
