@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
@@ -137,7 +138,7 @@ struct Harness {
         engine = std::make_unique<StemEngine>(exchange, std::move(options));
     }
 
-    // Runs the queue dry; each call is one job (or one idle wakeup).
+    // Runs the queue dry. Each call is one job (or one idle wakeup).
     void pump(int iterations = 25) {
         for (int i = 0; i < iterations; ++i) {
             if (!engine->runOnce(5)) {
@@ -377,6 +378,30 @@ TEST_CASE("StemExporter sanitises labels and writes 24-bit slices", "[inference]
     CHECK(format.bitsPerSample == 24);
 }
 
+TEST_CASE("a dragged stem keeps its session alive past the cleanup age", "[inference][engine]") {
+    const auto root = testRoot("keep");
+    const auto session = root / "session-20200101-120000-StemEditor-9-9";
+    std::filesystem::create_directories(session);
+    const auto file = session / "clip_vocals_0-1000ms.wav";
+    {
+        std::ofstream stream(file);
+        stream << "written";
+    }
+
+    CHECK(StemExporter::markSessionKeep(file));
+    CHECK(fs::exists(session / ".keep"));
+    CHECK(StemExporter::cleanupStaleSessions(root, 24h) == 0);
+    CHECK(fs::exists(session));
+
+    // Without the marker the same abandoned session is swept.
+    fs::remove(session / ".keep");
+    CHECK(StemExporter::cleanupStaleSessions(root, 24h) == 1);
+    CHECK_FALSE(fs::exists(session));
+
+    // Only a session file can be marked.
+    CHECK_FALSE(StemExporter::markSessionKeep(root / "loose.wav"));
+}
+
 TEST_CASE("StemExporter names the slice with its millisecond range", "[inference][engine]") {
     const auto root = testRoot("names");
     StemExporter exporter(root, "StemEditor");
@@ -391,4 +416,50 @@ TEST_CASE("StemExporter names the slice with its millisecond range", "[inference
     CHECK(written.filename().string().find("100-200ms") != std::string::npos);
     CHECK(written.filename().string().rfind("clip_drums_", 0) == 0);
     CHECK(written.parent_path().filename().string().rfind("session-", 0) == 0);
+}
+
+TEST_CASE("the self-drop filter rejects files from the active session", "[inference][export]") {
+    const auto root = fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "self-drop";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root, ec);
+
+    StemExporter exporter(root, "SelfDrop");
+    std::string error;
+    REQUIRE(exporter.beginSession("song", error));
+
+    AudioBuffer source(2, 1000, 48000.0);
+    for (std::int64_t i = 0; i < 1000; ++i) {
+        source.channelData(0)[i] = 0.25f;
+        source.channelData(1)[i] = -0.25f;
+    }
+
+    std::filesystem::path written;
+    REQUIRE(exporter.exportSlice(source.view(), SelectionRange{0, 1000}, "song", "vocals", written,
+                                 error));
+    REQUIRE(fs::exists(written));
+
+    INFO("file=" << written.string() << " session=" << exporter.directory().string());
+    CHECK(StemExporter::isInsideSessionDirectory(written, exporter.directory()));
+
+    // A relative path must resolve to the same place.
+    const auto relative = fs::relative(written, fs::current_path(), ec);
+    if (!ec) {
+        CHECK(StemExporter::isInsideSessionDirectory(relative, exporter.directory()));
+    }
+
+    // A new song that the user drops from Explorer is not part of this session.
+    const auto outside = root / "new-song.wav";
+    {
+        std::ofstream out(outside, std::ios::binary);
+        out << "RIFF";
+    }
+    CHECK_FALSE(StemExporter::isInsideSessionDirectory(outside, exporter.directory()));
+
+    // A different session directory is a different session.
+    CHECK_FALSE(StemExporter::isInsideSessionDirectory(written, root / "session-other"));
+
+    // Missing inputs never match.
+    CHECK_FALSE(StemExporter::isInsideSessionDirectory({}, exporter.directory()));
+    CHECK_FALSE(StemExporter::isInsideSessionDirectory(written, {}));
 }

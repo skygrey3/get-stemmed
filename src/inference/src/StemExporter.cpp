@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -56,7 +57,7 @@ std::string makeSessionName(const std::string& label) {
            std::to_string(processId()) + "-" + std::to_string(instance);
 }
 
-// Parses "yyyymmdd-hhmmss" from a session name; false when the directory is not ours.
+// Parses "yyyymmdd-hhmmss" from a session name. False when the directory is not ours.
 bool sessionTimestamp(const std::string& name, std::time_t& out) {
     if (name.rfind(kSessionPrefix, 0) != 0 || name.size() < 24) {
         return false;
@@ -87,8 +88,95 @@ std::string rangeSuffix(std::int64_t start, std::int64_t end, double sampleRate,
 } // namespace
 
 StemExporter::StemExporter(std::filesystem::path rootDirectory, std::string label,
-                           WavSampleFormat format)
-    : root_(std::move(rootDirectory)), label_(std::move(label)), format_(format) {}
+                           ExportFormat format, EncodeFn encoder)
+    : root_(std::move(rootDirectory)),
+      label_(std::move(label)),
+      format_(format),
+      encoder_(std::move(encoder)) {}
+
+const char* exportFormatExtension(ExportFormat format) noexcept {
+    switch (format) {
+    case ExportFormat::Wav24:
+    case ExportFormat::Wav32Float:
+    case ExportFormat::Wav16:
+        return ".wav";
+    case ExportFormat::Flac24:
+    case ExportFormat::Flac16:
+        return ".flac";
+    case ExportFormat::OggVorbis:
+        return ".ogg";
+    }
+    return ".wav";
+}
+
+const char* exportFormatLabel(ExportFormat format) noexcept {
+    switch (format) {
+    case ExportFormat::Wav24:
+        return "WAV 24-bit PCM";
+    case ExportFormat::Wav32Float:
+        return "WAV 32-bit Float";
+    case ExportFormat::Wav16:
+        return "WAV 16-bit PCM";
+    case ExportFormat::Flac24:
+        return "FLAC 24-bit";
+    case ExportFormat::Flac16:
+        return "FLAC 16-bit";
+    case ExportFormat::OggVorbis:
+        return "OGG Vorbis";
+    }
+    return "WAV 24-bit PCM";
+}
+
+bool isWavExportFormat(ExportFormat format) noexcept {
+    return format == ExportFormat::Wav24 || format == ExportFormat::Wav32Float ||
+           format == ExportFormat::Wav16;
+}
+
+WavSampleFormat wavSampleFormatFor(ExportFormat format) noexcept {
+    switch (format) {
+    case ExportFormat::Wav32Float:
+        return WavSampleFormat::Float32;
+    case ExportFormat::Wav16:
+        return WavSampleFormat::Pcm16;
+    case ExportFormat::Wav24:
+    case ExportFormat::Flac24:
+    case ExportFormat::Flac16:
+    case ExportFormat::OggVorbis:
+    default:
+        return WavSampleFormat::Pcm24;
+    }
+}
+
+bool StemExporter::isInsideSessionDirectory(const std::filesystem::path& file,
+                                           const std::filesystem::path& sessionDirectory) {
+    if (file.empty() || sessionDirectory.empty()) {
+        return false;
+    }
+
+    std::error_code error;
+    const auto candidate = std::filesystem::weakly_canonical(file, error);
+    if (error) {
+        return false;
+    }
+
+    const auto session = std::filesystem::weakly_canonical(sessionDirectory, error);
+    if (error) {
+        return false;
+    }
+
+    auto sessionPart = session.begin();
+    for (auto candidatePart = candidate.begin(); candidatePart != candidate.end();
+         ++candidatePart, ++sessionPart) {
+        if (sessionPart == session.end()) {
+            return true; // the file sits deeper than the session folder
+        }
+        if (*candidatePart != *sessionPart) {
+            return false;
+        }
+    }
+
+    return sessionPart == session.end(); // the folder itself, not a parent of it
+}
 
 std::string StemExporter::sanitizeLabel(const std::string& label) {
     std::string out;
@@ -188,6 +276,17 @@ void StemExporter::closeSession() noexcept {
     exported_.clear();
 }
 
+bool StemExporter::markSessionKeep(const std::filesystem::path& file) {
+    const auto parent = file.parent_path();
+    if (parent.empty() || parent.filename().string().rfind(kSessionPrefix, 0) != 0) {
+        return false;
+    }
+
+    std::error_code ec;
+    std::ofstream stream(parent / kKeepMarker, std::ios::app);
+    return stream.good();
+}
+
 bool StemExporter::exportSlice(const AudioView& source, SelectionRange range,
                                const std::string& clipLabel, const std::string& stemLabel,
                                std::filesystem::path& written, std::string& error) {
@@ -222,12 +321,26 @@ bool StemExporter::exportSlice(const AudioView& source, SelectionRange range,
 
     const auto clip = sanitizeLabel(clipLabel);
     const auto stem = sanitizeLabel(stemLabel);
-    const auto name = clip + "_" + stem + "_" + rangeSuffix(start, end, source.sampleRate,
-                                                            source.numSamples) +
-                      ".wav";
+    const auto name = clip + "_" + stem + "_" +
+                      rangeSuffix(start, end, source.sampleRate, source.numSamples) +
+                      exportFormatExtension(format_);
 
     auto path = session_ / name;
-    if (!writeWavFile(path, slice.view(), format_, error)) {
+
+    bool ok = false;
+    if (encoder_) {
+        ok = encoder_(path, slice.view(), format_, error);
+    } else if (isWavExportFormat(format_)) {
+        ok = writeWavFile(path, slice.view(), wavSampleFormatFor(format_), error);
+    } else {
+        error = std::string("no encoder is configured for ") + exportFormatLabel(format_);
+        return false;
+    }
+
+    if (!ok) {
+        if (error.empty()) {
+            error = "could not write " + path.string();
+        }
         return false;
     }
 

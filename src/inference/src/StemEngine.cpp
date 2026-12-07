@@ -33,7 +33,8 @@ std::shared_ptr<AudioBuffer> resampled(const AudioBuffer& source, double targetR
 StemEngine::StemEngine(SnapshotExchange<PlaybackSnapshot>& exchange, Options options)
     : exchange_(exchange),
       options_(std::move(options)),
-      exporter_(options_.exportRoot, options_.sessionLabel, options_.exportFormat) {
+      exporter_(options_.exportRoot, options_.sessionLabel, options_.exportFormat,
+                options_.encode) {
     // Startup-only, on whichever thread creates the plugin: remove sessions from earlier runs that
     // no DAW can still be pointing at.
     if (!options_.exportRoot.empty()) {
@@ -86,7 +87,7 @@ void StemEngine::requestSeparate(const std::string& modelId, SelectionRange sele
         if (shutdown_.load(std::memory_order_acquire)) {
             return;
         }
-        // Only the newest separation is interesting; a queued one would be stale before it ran.
+        // Only the newest separation is interesting. A queued one would be stale before it ran.
         queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
                                     [](const Job& job) {
                                         return job.kind == Job::Kind::Separate;
@@ -127,6 +128,40 @@ void StemEngine::requestShutdown() {
     shutdown_.store(true, std::memory_order_release);
     cancelCurrent_.store(true, std::memory_order_release);
     queueCv_.notify_all();
+}
+
+void StemEngine::requestCancel() {
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        // A queued separation that has not started yet is pointless once the user cancels.
+        queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
+                                    [](const Job& job) {
+                                        return job.kind == Job::Kind::Separate;
+                                    }),
+                     queue_.end());
+    }
+    cancelCurrent_.store(true, std::memory_order_release);
+    queueCv_.notify_all();
+}
+
+std::shared_ptr<const AudioBuffer> StemEngine::mixBuffer() const {
+    std::lock_guard<std::mutex> lock(documentMutex_);
+    return hasDocument_ ? document_.mix : nullptr;
+}
+
+std::vector<std::shared_ptr<const AudioBuffer>> StemEngine::stemBuffers() const {
+    std::lock_guard<std::mutex> lock(documentMutex_);
+    return document_.stems;
+}
+
+std::vector<std::filesystem::path> StemEngine::stemExports() const {
+    std::lock_guard<std::mutex> lock(statusMutex_);
+    return stemExports_;
+}
+
+std::string StemEngine::activeBackend() const {
+    std::lock_guard<std::mutex> lock(statusMutex_);
+    return activeBackend_;
 }
 
 std::string StemEngine::lastError() const {
@@ -233,6 +268,12 @@ bool StemEngine::ensureSeparator(const std::string& modelId, std::string& error)
 
     separator_ = std::move(created);
     separatorModelId_ = modelId;
+
+    {
+        std::lock_guard<std::mutex> lock(statusMutex_);
+        activeBackend_ = separator_->backendName();
+    }
+
     return true;
 }
 
@@ -252,6 +293,9 @@ void StemEngine::execute(const Job& job) {
         break;
     case Job::Kind::Separate:
         runSeparate(job);
+        break;
+    case Job::Kind::Reexport:
+        runReexport(job);
         break;
     }
 }
@@ -317,11 +361,17 @@ void StemEngine::runLoad(const Job& job) {
         loadedFile_ = job.path.string();
         publishedStemNames_.clear();
         exportedFiles_.clear();
+        stemExports_.clear();
+        exportDirectory_.clear();
     }
 
+    exporter_.setFormat(exportFormat());
     if (!exporter_.beginSession(job.path.stem().string(), error)) {
         std::lock_guard<std::mutex> lock(statusMutex_);
         errorText_ = error;
+    } else {
+        std::lock_guard<std::mutex> lock(statusMutex_);
+        exportDirectory_ = exporter_.directory();
     }
 
     publishSnapshot();
@@ -423,7 +473,7 @@ void StemEngine::runSeparate(const Job& job) {
     };
 
     if (!separatorWarmed_) {
-        // The warm-up job normally runs first; this covers a model change between them.
+        // The warm-up job normally runs first. This covers a model change between them.
         if (!separator_->warmUp(error, shouldCancel)) {
             if (cancelCurrent_.load(std::memory_order_acquire) ||
                 shutdown_.load(std::memory_order_acquire)) {
@@ -488,15 +538,23 @@ void StemEngine::runSeparate(const Job& job) {
 
     progress_.store(0.90f, std::memory_order_relaxed);
 
-    // Export what was just produced so the drag in Milestone 4 only has to hand over paths.
+    // Export what was just produced so the drag handle only has to hand over paths. Unchecked stems
+    // are skipped entirely rather than written and hidden, so "export selected" really means N files.
+    const auto mask = exportMask_.load(std::memory_order_acquire);
+    exporter_.resetExportList();
     std::string exportError;
+    std::vector<std::filesystem::path> exports(targets.size());
     for (std::size_t i = 0; i < targets.size(); ++i) {
-        std::filesystem::path written;
+        if (((mask >> i) & 1u) == 0u) {
+            continue;
+        }
         if (!exporter_.exportSlice(targets[i].view(), job.selection, document.label, names[i],
-                                   written, exportError)) {
-            break; // reported below; the stems themselves are still usable
+                                   exports[i], exportError)) {
+            break; // reported below. The stems themselves are still usable.
         }
     }
+    lastExportRange_ = job.selection;
+    exportsReady_ = true;
 
     std::vector<std::shared_ptr<const AudioBuffer>> stems;
     stems.reserve(targets.size());
@@ -506,7 +564,7 @@ void StemEngine::runSeparate(const Job& job) {
 
     {
         std::lock_guard<std::mutex> lock(documentMutex_);
-        // A load that arrived while the model was running wins; this result belongs to a dead file.
+        // A load that arrived while the model was running wins. This result belongs to a dead file.
         if (document_.id != document.id) {
             setState(State::Idle);
             return;
@@ -519,6 +577,7 @@ void StemEngine::runSeparate(const Job& job) {
         std::lock_guard<std::mutex> lock(statusMutex_);
         publishedStemNames_ = names;
         exportedFiles_ = exporter_.exportedFiles();
+        stemExports_ = std::move(exports);
         if (!exportError.empty()) {
             errorText_ = "separated, but export failed: " + exportError;
         }
@@ -590,6 +649,7 @@ void StemEngine::publishSnapshot() {
                            : (snapshot->stems.empty() ? 0 : snapshot->stems.front()->numSamples());
 
     renderedRate_.store(renderRate, std::memory_order_release);
+    publishedRevision_.store(snapshot->revision, std::memory_order_release);
     exchange_.publish(std::move(snapshot));
 }
 
@@ -612,6 +672,127 @@ void StemEngine::handlePendingRender() {
     }
 
     publishSnapshot();
+}
+
+std::filesystem::path StemEngine::exportDirectory() const {
+    std::lock_guard<std::mutex> lock(statusMutex_);
+    return exportDirectory_;
+}
+
+void StemEngine::runReexport(const Job&) {
+    Document document;
+    {
+        std::lock_guard<std::mutex> lock(documentMutex_);
+        document = document_;
+    }
+
+    if (document.stems.empty()) {
+        return; // nothing separated yet: a format change just waits for the next separation
+    }
+
+    setState(State::Exporting);
+    progress_.store(0.05f, std::memory_order_relaxed);
+
+    exporter_.setFormat(exportFormat());
+
+    if (exporter_.directory().empty()) {
+        std::string error;
+        if (!exporter_.beginSession(document.label, error)) {
+            fail(error);
+            return;
+        }
+    }
+
+    auto range = lastExportRange_;
+    if (range.length() <= 0) {
+        range = SelectionRange{0, document.length};
+    }
+
+    const auto mask = exportMask_.load(std::memory_order_acquire);
+    const auto stemCount = document.stems.size();
+
+    exporter_.resetExportList();
+    std::string exportError;
+    std::vector<std::filesystem::path> exports(stemCount);
+    for (std::size_t i = 0; i < stemCount; ++i) {
+        if (((mask >> i) & 1u) == 0u) {
+            continue;
+        }
+
+        const auto& name = i < document.stemNames.size() ? document.stemNames[i]
+                                                         : "stem" + std::to_string(i + 1);
+        if (!exporter_.exportSlice(document.stems[i]->view(), range, document.label, name,
+                                   exports[i], exportError)) {
+            break;
+        }
+
+        progress_.store(0.05f + 0.90f * static_cast<float>(i + 1) /
+                                    static_cast<float>(stemCount),
+                        std::memory_order_relaxed);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(statusMutex_);
+        exportedFiles_ = exporter_.exportedFiles();
+        stemExports_ = std::move(exports);
+        if (!exportError.empty()) {
+            errorText_ = "export failed: " + exportError;
+        }
+    }
+
+    lastExportRange_ = range;
+    exportsReady_ = true;
+
+    progress_.store(1.0f, std::memory_order_relaxed);
+    setState(State::Idle);
+    succeeded_.fetch_add(1, std::memory_order_relaxed);
+}
+
+void StemEngine::setExportFormat(ExportFormat format) {
+    const auto previous = exportFormat_.exchange(static_cast<int>(format),
+                                                 std::memory_order_acq_rel);
+    if (previous != static_cast<int>(format)) {
+        requestReexport();
+    }
+}
+
+void StemEngine::setExportMask(unsigned mask) {
+    const auto previous = exportMask_.exchange(mask, std::memory_order_acq_rel);
+    if (previous != mask) {
+        requestReexport();
+    }
+}
+
+void StemEngine::requestReexport() {
+    bool hasStems = false;
+    {
+        std::lock_guard<std::mutex> lock(documentMutex_);
+        hasStems = !document_.stems.empty();
+    }
+
+    if (!hasStems || shutdown_.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (shutdown_.load(std::memory_order_acquire)) {
+            return;
+        }
+
+        // Coalesce: ten format clicks while the worker is busy should cost one re-export.
+        queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
+                                    [](const Job& job) {
+                                        return job.kind == Job::Kind::Reexport;
+                                    }),
+                     queue_.end());
+
+        Job job;
+        job.kind = Job::Kind::Reexport;
+        queue_.push_back(std::move(job));
+    }
+
+    queueCv_.notify_all();
 }
 
 } // namespace stem_editor

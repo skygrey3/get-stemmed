@@ -16,11 +16,12 @@ struct WavFormat {
     bool floatingPoint = false;
 };
 
-// What the drag-out / stem export writes. 24-bit PCM is the DAW-friendly default (everything imports
-// it, and it is a third smaller than float); 32-bit float is used where a test needs bit exactness.
+// The formats a stem export can use. 24-bit PCM is the DAW-friendly default. Every DAW imports it,
+// and it is a third smaller than float. A test that needs bit exactness uses 32-bit float.
 enum class WavSampleFormat {
     Float32,
     Pcm24,
+    Pcm16,
 };
 
 // Decodes any WAV dr_wav understands (PCM 8/16/24/32 and IEEE float) into planar float audio at the
@@ -28,10 +29,10 @@ enum class WavSampleFormat {
 bool readWavFile(const std::filesystem::path& path, AudioBuffer& audio, WavFormat& format,
                  std::string& error);
 
-// Writes 32-bit float WAV (what the plugin drags out and what the stems are compared in).
+// Writes a 32-bit float WAV. The two-argument form below is the same format.
 bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, std::string& error);
 
-// Writes `audio` in the requested format; the two-argument overload above is Float32.
+// Writes `audio` in the requested format. The two-argument overload above is Float32.
 bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, WavSampleFormat format,
                   std::string& error);
 
