@@ -1,6 +1,9 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include "DecodeAudio.h"
+#include "EncodeAudio.h"
+
 #include <dsp_core/AppPaths.h>
 #include <inference/ModelCatalog.h>
 #include <inference/StemsCppSeparator.h>
@@ -50,7 +53,95 @@ StemEditorAudioProcessor::createParameterLayout() {
                                                               "Stem " + number + " Solo", false));
     }
 
+    juce::StringArray formatItems;
+    for (int i = 0; i < kExportFormatChoices; ++i) {
+        formatItems.add(exportFormatName(i));
+    }
+    layout.add(std::make_unique<juce::AudioParameterChoice>("exportFormat", "Export Format",
+                                                           formatItems, 0));
+
     return layout;
+}
+
+juce::String StemEditorAudioProcessor::exportFormatName(int choice) {
+    const auto clamped =
+        std::clamp(choice, 0, kExportFormatChoices - 1);
+    return stem_editor::exportFormatLabel(static_cast<stem_editor::ExportFormat>(clamped));
+}
+
+int StemEditorAudioProcessor::exportFormatChoice() const {
+    if (auto* value = parameters_.getRawParameterValue("exportFormat")) {
+        return static_cast<int>(value->load(std::memory_order_relaxed));
+    }
+    return 0;
+}
+
+void StemEditorAudioProcessor::setExportFormatChoice(int choice) {
+    parameters_.getParameterAsValue("exportFormat") =
+        std::clamp(choice, 0, kExportFormatChoices - 1);
+}
+
+void StemEditorAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue) {
+    if (parameterID != "exportFormat") {
+        return;
+    }
+
+    // Audio thread when the host automates it: no locks, no engine calls here.
+    pendingExportFormat_.store(static_cast<int>(newValue), std::memory_order_release);
+    triggerAsyncUpdate();
+}
+
+void StemEditorAudioProcessor::handleAsyncUpdate() {
+    const auto format = pendingExportFormat_.exchange(-1, std::memory_order_acq_rel);
+    if (format >= 0 && engine_ != nullptr) {
+        engine_->setExportFormat(static_cast<stem_editor::ExportFormat>(format));
+    }
+}
+
+void StemEditorAudioProcessor::setStemExportMask(unsigned mask) {
+    if (exportMask_.exchange(mask, std::memory_order_acq_rel) == mask) {
+        return;
+    }
+    if (engine_ != nullptr) {
+        engine_->setExportMask(mask);
+    }
+}
+
+int StemEditorAudioProcessor::saveSelectedStems(const juce::File& destination,
+                                                juce::String& error) {
+    error.clear();
+
+    if (!destination.isDirectory() && !destination.createDirectory()) {
+        error = "could not create " + destination.getFullPathName();
+        return 0;
+    }
+
+    const auto exports = engine_->stemExports();
+    const auto mask = stemExportMask();
+
+    int saved = 0;
+    for (std::size_t i = 0; i < exports.size(); ++i) {
+        if (((mask >> i) & 1u) == 0u || exports[i].empty()) {
+            continue;
+        }
+
+        const juce::File source(juce::String(exports[i].wstring().c_str()));
+        if (!source.existsAsFile()) {
+            continue;
+        }
+
+        const auto target = destination.getChildFile(source.getFileName());
+        if (!source.copyFileTo(target)) {
+            error = "could not copy " + source.getFileName();
+            return saved;
+        }
+        ++saved;
+    }
+
+    if (saved == 0) {
+        error = "no exported stems to save yet";
+    }
+    return saved;
 }
 
 StemEditorAudioProcessor::StemEditorAudioProcessor()
@@ -69,6 +160,12 @@ StemEditorAudioProcessor::StemEditorAudioProcessor()
     transport_.setMixControls(&mixControls_);
 
     engine_ = std::make_unique<stem_editor::StemEngine>(exchange_, makeEngineOptions());
+    engine_->setExportMask(exportMask_.load(std::memory_order_acquire));
+    engine_->setExportFormat(
+        static_cast<stem_editor::ExportFormat>(exportFormatChoice()));
+    parameters_.addParameterListener("exportFormat", this);
+    exportWatchAttached_ = true;
+
     worker_ = std::make_unique<StemWorkerThread>(*engine_);
     worker_->startThread(juce::Thread::Priority::normal);
 
@@ -76,9 +173,10 @@ StemEditorAudioProcessor::StemEditorAudioProcessor()
     // Debug-only teardown probe: with STEM_EDITOR_AUTOLOAD_WAV set, the plugin starts decoding (and
     // warming the model) the moment it is created, so pluginval's create/destroy and editor
     // open/close loops tear down a busy worker. Release builds and normal runs are inert.
-    if (const char* autoload = std::getenv("STEM_EDITOR_AUTOLOAD_WAV");
-        autoload != nullptr && *autoload != '\0') {
-        loadFileAsync(juce::File(juce::String::fromUTF8(autoload)));
+    const auto autoload =
+        juce::SystemStats::getEnvironmentVariable("STEM_EDITOR_AUTOLOAD_WAV", {});
+    if (autoload.isNotEmpty()) {
+        loadFileAsync(juce::File(autoload));
     }
 #endif
 }
@@ -86,6 +184,11 @@ StemEditorAudioProcessor::StemEditorAudioProcessor()
 StemEditorAudioProcessor::~StemEditorAudioProcessor() {
     // Order matters: cancel, then wait for the worker (never kill it mid-inference), then release
     // the model on the thread that created it, then let the snapshots go now that audio has stopped.
+    if (exportWatchAttached_.load(std::memory_order_acquire)) {
+        parameters_.removeParameterListener("exportFormat", this);
+        exportWatchAttached_.store(false, std::memory_order_release);
+    }
+    cancelPendingUpdate();
     if (engine_ != nullptr) {
         engine_->requestShutdown();
     }
@@ -109,36 +212,9 @@ stem_editor::StemEngine::Options StemEditorAudioProcessor::makeEngineOptions() {
             return false;
         }
 
-        const auto frames = static_cast<std::int64_t>(reader->lengthInSamples);
-        if (frames <= 0) {
-            error = "the file contains no audio";
-            return false;
-        }
-
-        const auto channels = static_cast<int>(std::min<unsigned>(2u, reader->numChannels));
-        const auto rate = reader->sampleRate;
-        out.resize(channels, frames, rate);
-
-        constexpr int kChunkFrames = 65536;
-        juce::AudioBuffer<float> block(channels, kChunkFrames);
-
-        std::int64_t done = 0;
-        while (done < frames) {
-            const auto count = static_cast<int>(
-                std::min<std::int64_t>(kChunkFrames, frames - done));
-            if (!reader->read(&block, 0, count, done, true, true)) {
-                error = "the file could not be decoded completely";
-                out = {};
-                return false;
-            }
-            for (int c = 0; c < channels; ++c) {
-                std::copy_n(block.getReadPointer(c), static_cast<std::size_t>(count),
-                            out.channelData(c) + done);
-            }
-            done += count;
-        }
-
-        return true;
+        // MP3 reports an estimated length, so the decoder tolerates a short read instead of
+        // demanding exactly lengthInSamples frames (see DecodeAudio.h).
+        return stem_editor::plugin::decodeAudioFile(*reader, out, error, 2, kMaxClipFrames);
     };
 
     options.createSeparator = [](std::string_view modelId,
@@ -150,6 +226,15 @@ stem_editor::StemEngine::Options StemEditorAudioProcessor::makeEngineOptions() {
     options.sessionLabel = "StemEditor";
     options.defaultModelId = currentModelId().toStdString();
     options.maxClipSamples = kMaxClipFrames;
+    options.exportFormat =
+        static_cast<stem_editor::ExportFormat>(exportFormatChoice());
+    options.exportMask = exportMask_.load(std::memory_order_acquire);
+
+    // FLAC and Ogg go through JUCE (in EncodeAudio.h) so inference/ stays JUCE-free.
+    options.encode = [](const std::filesystem::path& path, const stem_editor::AudioView& audio,
+                        stem_editor::ExportFormat format, std::string& error) {
+        return stem_editor::plugin::encodeAudioFile(path, audio, format, error);
+    };
 
     return options;
 }
@@ -203,6 +288,7 @@ void StemEditorAudioProcessor::getStateInformation(juce::MemoryBlock& destData) 
     state.setProperty("selStart", static_cast<juce::int64>(selectionStart_.load()), nullptr);
     state.setProperty("selEnd", static_cast<juce::int64>(selectionEnd_.load()), nullptr);
     state.setProperty("loop", loopEnabled_.load(), nullptr);
+    state.setProperty("exportMask", static_cast<int>(stemExportMask()), nullptr);
 
     if (auto xml = state.createXml()) {
         copyXmlToBinary(*xml, destData);
@@ -230,6 +316,10 @@ void StemEditorAudioProcessor::setStateInformation(const void* data, int sizeInB
     selectionStart_.store(static_cast<std::int64_t>(xml->getStringAttribute("selStart").getLargeIntValue()));
     selectionEnd_.store(static_cast<std::int64_t>(xml->getStringAttribute("selEnd").getLargeIntValue()));
     loopEnabled_.store(xml->getBoolAttribute("loop", false));
+
+    if (xml->hasAttribute("exportMask")) {
+        setStemExportMask(static_cast<unsigned>(xml->getIntAttribute("exportMask", 0xFFFF)));
+    }
 
     bool isNewFile = false;
     {

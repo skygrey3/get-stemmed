@@ -14,13 +14,15 @@
 #include <memory>
 #include <string>
 
-// Milestone 3: the real-time engine. processBlock only reads preallocated snapshot buffers chosen
-// through a lock-free exchange; decoding, model warm-up, inference and export all happen on the
-// worker thread. The editor is a diagnostic panel for now (Milestone 4 brings the waveform UI).
+// The real-time engine. processBlock only reads preallocated snapshot buffers, and it finds the
+// current one through a lock-free exchange. Decoding, model warm-up, inference and export run on the
+// worker thread.
 //
 // Real-time rules (see AGENTS.md): processBlock allocates nothing, locks nothing, touches no files,
 // runs no inference, and never destroys a retired buffer.
-class StemEditorAudioProcessor final : public juce::AudioProcessor {
+class StemEditorAudioProcessor final : public juce::AudioProcessor,
+                                       private juce::AudioProcessorValueTreeState::Listener,
+                                       private juce::AsyncUpdater {
 public:
     static constexpr int kMaxStems = 4;
 
@@ -69,6 +71,23 @@ public:
     void setSelection(stem_editor::SelectionRange range) noexcept;
     [[nodiscard]] bool loopEnabled() const noexcept { return loopEnabled_.load(); }
 
+    // ---- export (message thread) -------------------------------------------------------------
+    static constexpr int kExportFormatChoices = 6;
+    static juce::String exportFormatName(int choice);
+
+    [[nodiscard]] int exportFormatChoice() const;
+    void setExportFormatChoice(int choice);
+
+    // Bit i set = stem i is written/dragged. Survives save/load through the state tree.
+    [[nodiscard]] unsigned stemExportMask() const noexcept {
+        return exportMask_.load(std::memory_order_acquire);
+    }
+    void setStemExportMask(unsigned mask);
+
+    // Copies the already-exported files of the masked stems into `destination`. Returns how many
+    // files were written. `error` explains a failure.
+    int saveSelectedStems(const juce::File& destination, juce::String& error);
+
 private:
     static constexpr int kStateVersion = 2;
 
@@ -76,6 +95,11 @@ private:
     static juce::String parameterId(int stemIndex, const char* suffix);
 
     stem_editor::StemEngine::Options makeEngineOptions();
+
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
+    // Host automation calls parameterChanged on the audio thread, so the export format is handed to
+    // the engine here, on the message thread, instead.
+    void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState parameters_;
 
@@ -97,6 +121,9 @@ private:
     std::atomic<std::int64_t> selectionStart_{0};
     std::atomic<std::int64_t> selectionEnd_{0};
     std::atomic<bool> loopEnabled_{false};
+    std::atomic<unsigned> exportMask_{0xFFFFu};
+    std::atomic<bool> exportWatchAttached_{false};
+    std::atomic<int> pendingExportFormat_{-1};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StemEditorAudioProcessor)
 };
