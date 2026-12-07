@@ -273,3 +273,99 @@ TEST_CASE("PeakCache ignores invalid audio", "[dsp][waveform]") {
     CHECK(cache.bucketCount() == 0);
     CHECK(cache.range(0, 0, 100).max == 0.0f);
 }
+
+TEST_CASE("Overview thumb stays inside the bar at every zoom level", "[dsp][waveform]") {
+    constexpr double barLeft = 40.0;
+    constexpr double barWidth = 900.0;
+    constexpr double minThumb = 10.0;
+    constexpr double tolerance = 1e-9;
+
+    auto mapping = makeMapping(48000 * 240, barWidth); // four minutes
+
+    const double zooms[] = {1.0, 2.0, 10.0, 100.0, 1000.0, 10000.0};
+    const double starts[] = {0.0, 0.5, 1.0};
+
+    for (double zoom : zooms) {
+        for (double start : starts) {
+            mapping.setViewFractions(start, 1.0 / zoom);
+            const auto thumb = mapping.scrollThumb(barLeft, barWidth, minThumb);
+
+            INFO("zoom " << zoom << ", start " << start);
+            CHECK(thumb.width >= minThumb - tolerance);
+            CHECK(thumb.width <= barWidth + tolerance);
+            CHECK(thumb.left >= barLeft - tolerance);
+            CHECK(thumb.left + thumb.width <= barLeft + barWidth + tolerance);
+        }
+    }
+
+    // Over-drag past both ends at every zoom level. The drag clamps the view start, and the thumb
+    // still sits fully inside the track.
+    for (double zoom : zooms) {
+        mapping.setViewFractions(0.5, 1.0 / zoom);
+        const auto maxScroll =
+            static_cast<double>(mapping.totalSamples()) - mapping.visibleSamples();
+
+        const auto low =
+            mapping.viewStartForThumbLeft(barLeft - 500.0, barLeft, barWidth, minThumb);
+        CHECK(low == 0.0);
+
+        const auto high =
+            mapping.viewStartForThumbLeft(barLeft + barWidth + 500.0, barLeft, barWidth, minThumb);
+        CHECK(std::abs(high - maxScroll) < 1e-6);
+
+        for (double dragged : {low, high}) {
+            mapping.setViewStartSamples(dragged);
+            const auto thumb = mapping.scrollThumb(barLeft, barWidth, minThumb);
+
+            INFO("over-drag at zoom " << zoom);
+            CHECK(thumb.left >= barLeft - tolerance);
+            CHECK(thumb.left + thumb.width <= barLeft + barWidth + tolerance);
+            CHECK(thumb.width >= minThumb - tolerance);
+        }
+    }
+}
+
+TEST_CASE("Overview drag clamps past both ends", "[dsp][waveform]") {
+    constexpr double barLeft = 40.0;
+    constexpr double barWidth = 900.0;
+    constexpr double minThumb = 10.0;
+
+    auto mapping = makeMapping(48000 * 240, barWidth);
+    mapping.setViewFractions(0.5, 0.001); // deepest zoom the bar can show
+
+    const auto maxScroll =
+        static_cast<double>(mapping.totalSamples()) - mapping.visibleSamples();
+
+    const auto draggedLeft =
+        mapping.viewStartForThumbLeft(barLeft - 400.0, barLeft, barWidth, minThumb);
+    CHECK(draggedLeft == 0.0);
+
+    const auto draggedRight =
+        mapping.viewStartForThumbLeft(barLeft + barWidth + 400.0, barLeft, barWidth, minThumb);
+    CHECK(std::abs(draggedRight - maxScroll) < 1e-6);
+
+    // Apply the over-dragged value. The thumb still sits fully inside the track.
+    mapping.setViewStartSamples(draggedRight);
+    const auto thumb = mapping.scrollThumb(barLeft, barWidth, minThumb);
+    CHECK(thumb.left >= barLeft);
+    CHECK(thumb.left + thumb.width <= barLeft + barWidth);
+    CHECK(thumb.width >= minThumb);
+    CHECK(std::abs(mapping.viewStartSamples() - maxScroll) < 1e-6);
+}
+
+TEST_CASE("The playhead hides when its sample leaves the visible span", "[dsp][waveform]") {
+    auto mapping = makeMapping();
+    mapping.setViewFractions(0.5, 0.1); // 10x zoom, scrolled to the middle
+
+    CHECK(mapping.isSampleVisible(mapping.viewStartSamples() + 1.0));
+    CHECK(mapping.isSampleVisible(mapping.viewEndSamples() - 1.0));
+
+    const auto before = mapping.viewStartSamples() - 1000.0;
+    const auto after = mapping.viewEndSamples() + 1000.0;
+    CHECK_FALSE(mapping.isSampleVisible(before));
+    CHECK_FALSE(mapping.isSampleVisible(after));
+
+    // Without a plot clip, both samples would map into the legend gutter on the left.
+    CHECK(mapping.xForSample(before) < 0.0);
+    CHECK(mapping.xForSample(after) > mapping.viewWidth());
+}

@@ -181,6 +181,14 @@ TEST_CASE("StemEngine loads a file and publishes it without a model", "[inferenc
 
     CHECK(harness.engine->documentId() == 1);
     CHECK(harness.engine->sourceLength() == harness.clip->numSamples());
+
+    // The worker builds the envelope with the document, so the view can bind it without a scan.
+    const auto peaks = harness.engine->mixPeaks();
+    REQUIRE(peaks != nullptr);
+    CHECK(peaks->totalSamples() == harness.clip->numSamples());
+    CHECK(peaks->numChannels() == harness.clip->numChannels());
+    CHECK(peaks->samplesPerBucket() ==
+          PeakCache::recommendedBucketSize(harness.clip->numSamples()));
 }
 
 TEST_CASE("StemEngine separates a region, publishes stems and exports them",
@@ -206,6 +214,13 @@ TEST_CASE("StemEngine separates a region, publishes stems and exports them",
     REQUIRE(snapshot->stems.size() == 1);
     CHECK(snapshot->stems[0]->numSamples() == harness.clip->numSamples());
     CHECK(snapshot->length == harness.clip->numSamples());
+
+    // Each stem carries its own precomputed envelope, in the same order as the buffers.
+    const auto stemPeaks = harness.engine->stemPeaks();
+    REQUIRE(stemPeaks.size() == 1);
+    REQUIRE(stemPeaks[0] != nullptr);
+    CHECK(stemPeaks[0]->totalSamples() == snapshot->stems[0]->numSamples());
+    CHECK(stemPeaks[0]->numChannels() == snapshot->stems[0]->numChannels());
 
     const auto exported = harness.engine->exportedFiles();
     REQUIRE(exported.size() == 1);
