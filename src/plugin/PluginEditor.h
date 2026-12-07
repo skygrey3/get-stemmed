@@ -1,15 +1,102 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "StemEditorTheme.h"
+#include "WaveformView.h"
 
 #include <array>
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 class StemEditorAudioProcessor;
 
-// Milestone 3 diagnostic panel: load a file, pick a model, separate the selection, audition it and
-// trim the stems. The Edison-style waveform editor replaces this in Milestone 4.
+// A drag grip that starts one OS drag per gesture, and only after the pointer moves 5 pixels. A plain
+// click fires onClick instead, so a user that taps the handle gets a hint and loses nothing.
+class StemDragHandle final : public juce::Component, public juce::SettableTooltipClient {
+public:
+    StemDragHandle() {
+        setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+        setText("DRAG");
+    }
+
+    std::function<void()> onDragStart;
+    std::function<void()> onClick;
+
+    void setText(const juce::String& text) {
+        if (text == text_) {
+            return;
+        }
+        text_ = text;
+        repaint();
+    }
+
+    void paint(juce::Graphics& graphics) override {
+        const bool active = isEnabled();
+        auto area = getLocalBounds().toFloat().reduced(1.0f);
+
+        graphics.setColour(armed_ || (hover_ && active)
+                               ? stem_editor::theme::accentDim
+                               : stem_editor::theme::panelAlt);
+        graphics.fillRoundedRectangle(area, 3.0f);
+        graphics.setColour(stem_editor::theme::outline);
+        graphics.drawRoundedRectangle(area, 3.0f, 1.0f);
+
+        // Grip dots on the left edge: the same shape a user grabs everywhere else in a DAW.
+        if (area.getWidth() > 60.0f) {
+            graphics.setColour(active ? stem_editor::theme::accent : stem_editor::theme::dimText);
+            const auto centreY = area.getCentreY();
+            for (int row = -1; row <= 1; ++row) {
+                graphics.fillEllipse(area.getX() + 5.0f, centreY + row * 3.0f - 1.0f, 2.0f, 2.0f);
+            }
+        }
+
+        graphics.setColour(active ? stem_editor::theme::dimText
+                                  : stem_editor::theme::dimText.withAlpha(0.5f));
+        graphics.setFont(juce::FontOptions(10.0f).withStyle("Bold"));
+        graphics.drawText(text_, getLocalBounds().withTrimmedLeft(area.getWidth() > 60.0f ? 12 : 0),
+                          juce::Justification::centred, false);
+    }
+
+    void mouseEnter(const juce::MouseEvent&) override {
+        hover_ = true;
+        repaint();
+    }
+    void mouseExit(const juce::MouseEvent&) override {
+        hover_ = false;
+        repaint();
+    }
+    void mouseDown(const juce::MouseEvent&) override { armed_ = false; }
+    void mouseDrag(const juce::MouseEvent& event) override {
+        if (armed_ || !isEnabled() || event.getDistanceFromDragStart() < 5) {
+            return;
+        }
+        armed_ = true; // one OS drag per gesture
+        if (onDragStart) {
+            onDragStart();
+        }
+    }
+    void mouseUp(const juce::MouseEvent&) override {
+        const bool wasClick = !armed_;
+        armed_ = false;
+        repaint();
+        if (wasClick && isEnabled() && onClick) {
+            onClick();
+        }
+    }
+
+private:
+    juce::String text_{"DRAG"};
+    bool armed_ = false;
+    bool hover_ = false;
+};
+
+// Edison-style editor: toolbar, stacked waveform lanes, per-stem mixer strips and drag-out handles.
 class StemEditorAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                             public juce::DragAndDropContainer,
+                                             public juce::FileDragAndDropTarget,
                                              private juce::Timer {
 public:
     explicit StemEditorAudioProcessorEditor(StemEditorAudioProcessor& processor);
@@ -17,56 +104,92 @@ public:
 
     void paint(juce::Graphics& graphics) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress& key) override;
+    void mouseDown(const juce::MouseEvent& event) override;
+
+    // juce::FileDragAndDropTarget
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void fileDragEnter(const juce::StringArray& files, int x, int y) override;
+    void fileDragExit(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
 
 private:
-    static constexpr std::size_t kStemStrips = 4;
-
-    void timerCallback() override;
-    void onLoadClicked();
-    void onSeparateClicked();
-    void onPlayClicked();
-    void onStopClicked();
-    void onLoopClicked();
-    void updateFromEngine();
-    void updateSelectionFromSliders();
-    void updateStemNames();
-
-    StemEditorAudioProcessor& processor_;
-
-    juce::TextButton loadButton_{"Load audio..."};
-    juce::TextButton separateButton_{"Separate"};
-    juce::TextButton playButton_{"Play"};
-    juce::TextButton stopButton_{"Stop"};
-    juce::ToggleButton loopButton_{"Loop selection"};
-
-    juce::ComboBox modelBox_;
-    juce::Label fileLabel_;
-    juce::Label statusLabel_;
-    juce::Label selectionLabel_;
-
-    juce::Slider startSlider_{juce::Slider::LinearBar, juce::Slider::TextBoxRight};
-    juce::Slider endSlider_{juce::Slider::LinearBar, juce::Slider::TextBoxRight};
-
-    double progressValue_ = 0.0;
-    juce::ProgressBar progressBar_{progressValue_};
-
     struct StemStrip {
         juce::Label name;
-        juce::Slider gain{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
-        juce::ToggleButton mute{"M"};
-        juce::ToggleButton solo{"S"};
+        juce::Slider gain;
+        juce::TextButton mute{"M"};
+        juce::TextButton solo{"S"};
+        juce::TextButton exportToggle{"EXP"};
+        std::unique_ptr<StemDragHandle> drag;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAttachment;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAttachment;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> soloAttachment;
     };
 
-    std::array<StemStrip, kStemStrips> strips_{};
+    void timerCallback() override;
+    void updateFromEngine();
+    void refreshDocument();
+    void layoutStrips();
+    void installStrips();
 
+    void onLoadClicked();
+    void onSeparateClicked();
+    void onPlayStopClicked();
+    void onLoopClicked();
+    void togglePlay();
+    void startDrag(int stemIndex); // -1 = every checked stem of the last separation
+    void onSaveSelectedClicked();
+    void refreshExportMask();
+    void showHint(const juce::String& text);
+    [[nodiscard]] std::vector<juce::File> selectedExportFiles() const;
+    [[nodiscard]] bool isSessionFile(const juce::String& path) const;
+
+    [[nodiscard]] juce::String statusText() const;
+    [[nodiscard]] juce::Colour statusColour() const;
+
+    StemEditorAudioProcessor& processor_;
+    StemEditorLookAndFeel lookAndFeel_;
+
+    juce::TextButton loadButton_{"Load"};
+    juce::TextButton separateButton_{"Separate"};
+    juce::TextButton playButton_{"Play"};
+    juce::TextButton stopButton_{"Stop"};
+    juce::TextButton loopButton_{"Loop"};
+    StemDragHandle dragSelectedHandle_;
+    juce::TextButton saveSelectedButton_{"Save Selected..."};
+
+    juce::ComboBox modelBox_;
+    juce::ComboBox formatBox_;
+    juce::Label statusLabel_;
+    juce::Label backendLabel_;
+
+    double progressValue_ = 0.0;
+    juce::ProgressBar progressBar_{progressValue_};
+
+    WaveformView waveform_;
+    std::array<StemStrip, 4> strips_{};
     std::unique_ptr<juce::FileChooser> chooser_;
-    double loadedDurationSeconds_ = 0.0;
-    juce::String shownFile_;
+
+    // True while this editor runs an external drag. A drop that lands back on our own window must
+    // not reload the song that is currently open.
+    bool externalDragInProgress_ = false;
+    juce::String hint_;
+    juce::int64 hintUntilMs_ = 0;
+
+    std::uint64_t shownRevision_ = 0;
+    std::shared_ptr<const stem_editor::AudioBuffer> shownMix_;
+    std::vector<std::shared_ptr<const stem_editor::AudioBuffer>> shownStems_;
     juce::String shownStatus_;
-    bool adjustingSliders_ = false;
+    juce::String shownFile_;
+    juce::String shownBackend_;
+
+#if !defined(NDEBUG)
+    // Debug-only UI smoke hook: with STEM_EDITOR_AUTOPLAY=1 the transport starts by itself once a
+    // clip is loaded, so an automated screenshot pass can verify the playhead and the transport
+    // without synthesising clicks. Release builds are inert.
+    bool autoplayDone_ = false;
+    int autoplayTicks_ = 0;
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StemEditorAudioProcessorEditor)
 };
