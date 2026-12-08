@@ -30,7 +30,7 @@ private:
     std::size_t bufferSize_ = 0;
 };
 
-// Lowercase hex SHA-256 of a whole file; empty when the file cannot be read.
+// Lowercase hex SHA-256 of a whole file. Empty when the file cannot be read.
 [[nodiscard]] std::string sha256FileHex(const std::filesystem::path& path);
 
 } // namespace stem_editor

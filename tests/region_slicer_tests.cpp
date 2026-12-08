@@ -110,7 +110,7 @@ TEST_CASE("planRegion rejects selections outside the buffer", "[region]") {
     CHECK_FALSE(planRegion(44100, SelectionRange{500, 400}, 44100.0).isValid());
     CHECK_FALSE(planRegion(44100, SelectionRange{0, 0}, 0.0).isValid());
 
-    // An empty selection is a valid plan; the pipeline refuses it separately.
+    // An empty selection is a valid plan. The pipeline refuses it separately.
     CHECK(planRegion(44100, SelectionRange{100, 100}, 44100.0).isValid());
 }
 
@@ -231,7 +231,7 @@ TEST_CASE("a crossfaded splice does not click where a hard splice would", "[regi
     const auto plan = planRegion(total, selection, sr);
     REQUIRE(plan.isValid());
 
-    // Largest step inside the fade-in window is the local slope; a click is a step far above it.
+    // Largest step inside the fade-in window is the local slope. A click is a step far above it.
     const auto largestStepInsideFade = [&](const AudioBuffer& buffer) {
         float worst = 0.0f;
         const auto* data = buffer.channelData(0);

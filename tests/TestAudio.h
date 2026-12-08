@@ -34,7 +34,7 @@ inline stem_editor::AudioBuffer copyOf(const stem_editor::AudioBuffer& source) {
     return copy;
 }
 
-// Largest absolute difference between two same-shaped views; negative when the shapes differ.
+// Largest absolute difference between two same-shaped views. Negative when the shapes differ.
 inline double maxAbsDifference(const stem_editor::AudioView& a, const stem_editor::AudioView& b) {
     if (a.numChannels != b.numChannels || a.numSamples != b.numSamples) {
         return -1.0;

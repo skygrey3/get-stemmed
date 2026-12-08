@@ -1,11 +1,12 @@
 StemEditor
 ==========
 
-Open-source regional stem separation VST audio plugin,
-built with C++20 and JUCE. Highlight a range of audio on a timeline, separate just that range with
-a local neural model, audition the stems, and drag them back onto the DAW timeline.
+An open-source VST audio plugin for regional stem separation. It uses C++20 and JUCE. Highlight a
+range on the timeline, separate only that range with a local neural model, audition the stems, then
+drag the stems onto the DAW timeline.
 
-
+Each stem export uses WAV 24-bit PCM, WAV 32-bit float, WAV 16-bit PCM, FLAC 24-bit, FLAC 16-bit or
+Ogg Vorbis. The `EXP` toggle on a lane decides which stems a drag or a save writes.
 
 Layout
 ------
@@ -19,16 +20,15 @@ Layout
 
 Workspace
 ---------
-This repository expects its build caches, model weights, temp exports and VST3 staging to live
-next to it:
+The build caches, model weights, temp exports and VST3 staging live next to this repository:
 
     ../cmake_cache/          FetchContent cache (JUCE, Catch2) and the stems.cpp release zips
     ../models/               .gguf model weights
     ../tools/stems-runtime/  unpacked stems.dll and its ggml backends
-    ../temp/                 temp dirs and dragged-out WAVs
+    ../temp/                 temp dirs and exported stems
     ../vst3_staging/         VST3 copy target (junctioned into C:\...\Common Files\VST3\DevPlugins)
 
-The presets derive every path from `${sourceParentDir}`, and set `TEMP`/`TMP` for the build.
+The presets derive every path from `${sourceParentDir}`. They also set `TEMP` and `TMP` for the build.
 
 Build & test
 ------------
@@ -40,30 +40,31 @@ Build & test
     scripts\vsdev.cmd cmake --build --preset win-debug
     scripts\vsdev.cmd ctest --preset win-debug
 
-ASan instruments the headless DSP/inference targets only: the plugin target is off in `win-asan`,
-because an ASan-instrumented VST3 cannot be loaded by a non-ASan DAW host. The `[model]` tests are
-compiled out there too (`STEM_EDITOR_ENABLE_MODEL_TESTS=OFF`).
+ASan instruments the headless DSP and inference targets only. The plugin is off in `win-asan` because
+a non-ASan DAW host cannot load an ASan-instrumented VST3. The `[model]` tests are off there too
+(`STEM_EDITOR_ENABLE_MODEL_TESTS=OFF`).
 
 Headless inference
 ------------------
-Separations run through `stems.cpp` (ggml), pinned to release `v0.1.10` and loaded at runtime:
+Separations run through `stems.cpp` (ggml), pinned to release `v0.1.10`, and the plugin loads it at
+runtime:
 
     scripts\fetch_runtime.cmd     # core + Vulkan archives, SHA-256 verified, into ..\tools\stems-runtime
     scripts\fetch_models.cmd      # pinned MIT models into ..\models, SHA-256 verified
 
-Both are `file(DOWNLOAD ... EXPECTED_HASH SHA256=...)` under the hood, so a truncated or swapped
-archive is rejected before anything loads it. Configure does the runtime fetch automatically.
+Both scripts use `file(DOWNLOAD ... EXPECTED_HASH SHA256=...)`. A truncated or swapped archive then
+fails before any code loads it. Configure fetches the runtime automatically.
 
 | model | id | stems | size |
 | --- | --- | --- | --- |
 | HTDemucs (Meta, MIT) | `htdemucs` | drums, bass, other, vocals | 100 MiB |
 | Mel-Band RoFormer "kim" (MIT) | `mel_band_roformer_kim` | vocals, instrumental | 435 MiB |
 
-The DLL is never placed beside `StemEditor.vst3`: `StemsCppSeparator` opens it with
-`LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)`, so
-`stems.dll` resolves its sibling `stems-ggml*.dll` backends from its own folder and cannot pick up
-another plugin's ggml build from the host process. `STEM_EDITOR_STEMS_RUNTIME_DIR` and
-`STEM_EDITOR_MODEL_DIR` override both locations.
+The plugin never copies the DLL beside `StemEditor.vst3`. `StemsCppSeparator` opens it with
+`LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)`. This call
+makes `stems.dll` load its sibling `stems-ggml*.dll` backends from its own folder. The plugin also
+cannot pick up another plugin's ggml build from the host process.
+`STEM_EDITOR_STEMS_RUNTIME_DIR` and `STEM_EDITOR_MODEL_DIR` override both locations.
 
 Regional separation on the command line:
 
@@ -71,10 +72,10 @@ Regional separation on the command line:
     stem_cli --model htdemucs --in song.wav --start 30 --end 45 --out region --backend cpu
     stem_cli --list-models
 
-`stem_cli` goes through the same `RegionalSeparator` the plugin will drive: 1 s of context padding
-around the selection, inference on the padded window, then a 20 ms crossfade splice back into the
-full-length track. `--backend auto` prefers the GPU and falls back to the CPU; the runtime reports
-which backend it actually got.
+`stem_cli` uses the same `RegionalSeparator` as the plugin. It adds 1 s of context padding around the
+selection, runs inference on the padded window, and splices the result back into the full-length track
+with a 20 ms crossfade. `--backend auto` prefers the GPU and falls back to the CPU. The runtime
+reports the backend it got.
 
 Validation
 ----------
@@ -82,5 +83,5 @@ Validation
 
 Licence
 -------
-AGPL-3.0-only; see `LICENSE`. Model weights carry their own upstream licences (HTDemucs: MIT, Meta
-Platforms; Mel-Band RoFormer "kim": MIT as declared by the upstream repository).
+AGPL-3.0-only. See `LICENSE`. Model weights carry their own upstream licences (HTDemucs: MIT, Meta
+Platforms. Mel-Band RoFormer "kim": MIT as declared by the upstream repository).

@@ -10,8 +10,8 @@
 namespace stem_editor {
 
 // One immutable version of what the transport may play. The audio thread resolves channel pointers
-// from these buffers once per block and never copies or frees them; the owning SnapshotExchange
-// destroys the object on the worker thread.
+// from these buffers once per block. It never copies them and never frees them. The owning
+// SnapshotExchange destroys the object on the worker thread.
 struct PlaybackSnapshot {
     std::shared_ptr<const AudioBuffer> mix;                             // the loaded clip
     std::vector<std::shared_ptr<const AudioBuffer>> stems;              // empty until separated

@@ -20,8 +20,8 @@ enum class ResampleQuality {
 [[nodiscard]] std::int64_t resampledLength(std::int64_t sourceSamples, double sourceRate,
                                            double targetRate) noexcept;
 
-// Resamples into `out`, which is resized to resampledLength(). Returns false for invalid input;
-// `out` is left empty then.
+// Resamples into `out` and resizes it to resampledLength(). Returns false for invalid input, and
+// `out` is then empty.
 bool resample(const AudioView& input, double targetRate, AudioBuffer& out,
               ResampleQuality quality = ResampleQuality::Good);
 

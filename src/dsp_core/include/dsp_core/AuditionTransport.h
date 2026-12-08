@@ -62,7 +62,7 @@ public:
     void process(const float* const* input, int numInputChannels, float* const* output,
                  int numOutputChannels, int numSamples) noexcept;
 
-    // Polled by the message thread; every value is a published atomic.
+    // Polled by the message thread. Every value is a published atomic.
     [[nodiscard]] bool isPlaying() const noexcept {
         return playingPublished_.load(std::memory_order_acquire);
     }
@@ -112,7 +112,7 @@ private:
     SpscQueue<TransportCommand, kCommandCapacity> commands_{};
 
     // Audio-thread state.
-    // Both pointers are owned by the exchange; only this object hands them back via retire().
+    // Both pointers are owned by the exchange. Only this object hands them back via retire().
     PlaybackSnapshot* outgoing_ = nullptr; // kept alive while the declick fade runs
     int fadeRemaining_ = 0;
     int fadeTotal_ = 0;

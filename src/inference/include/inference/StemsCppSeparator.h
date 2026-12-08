@@ -11,12 +11,13 @@
 namespace stem_editor {
 
 enum class StemsDevice {
-    Auto, // best GPU, falling back to the CPU
+    Auto, // the best GPU. It falls back to the CPU.
     Cpu,  // force "cpu"
-    Gpu   // best GPU; isGpuBackend() tells you whether it actually got one
+    Gpu   // best GPU. isGpuBackend() reports whether it got one.
 };
 
-// <workspace>/tools/stems-runtime, from CMake; STEM_EDITOR_STEMS_RUNTIME_DIR overrides it.
+// The dev workspace default from CMake: <workspace>/tools/stems-runtime. The environment variable
+// STEM_EDITOR_STEMS_RUNTIME_DIR overrides it.
 [[nodiscard]] std::filesystem::path defaultStemsRuntimeDirectory();
 
 // Resolution order: STEM_EDITOR_STEMS_RUNTIME_DIR, then an installed runtime registered under
@@ -52,12 +53,12 @@ public:
                   const ProgressCallback& onProgress,
                   const CancelCallback& shouldCancel) override;
 
-    // Runs one short, quiet separation so the GPU backend compiles its pipelines now rather than in
-    // the first real job. Cancellable between segments; false + `error` on failure.
+    // Runs one short, quiet separation. The GPU backend then compiles its pipelines now, and not in
+    // the first real job. It can cancel between segments. Returns false with `error` on failure.
     bool warmUp(std::string& error, const CancelCallback& shouldCancel = {}) override;
 
     // "Vulkan0", "CPU", ... as ggml reports it.
-    [[nodiscard]] std::string backendName() const;
+    [[nodiscard]] std::string backendName() const override;
     [[nodiscard]] bool isGpuBackend() const noexcept;
     [[nodiscard]] std::int64_t segmentSamples() const noexcept;
     [[nodiscard]] const std::string& lastError() const noexcept;

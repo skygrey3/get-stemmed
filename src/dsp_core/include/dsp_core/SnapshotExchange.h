@@ -14,8 +14,8 @@ namespace stem_editor {
 //
 // How it stays safe:
 //   * `pending_` is the only cross-thread handoff. The writer stores a new snapshot there with an
-//     atomic exchange; if an older pending snapshot was never picked up it is deleted by the writer
-//     (the audio thread never saw it).
+//     atomic exchange. If the audio thread never picked up an older pending snapshot, the writer
+//     deletes it. The audio thread never saw that snapshot.
 //   * `current_` is owned by the audio thread alone: `tryAcquire()` is the only place it changes.
 //     There is therefore no read/write window that could race, so no hazard pointers or epochs.
 //   * A retired snapshot is pushed into a preallocated SPSC queue that only the non-real-time caller
@@ -59,10 +59,10 @@ public:
     // The snapshot the audio thread is playing. Audio thread only.
     [[nodiscard]] Snapshot* current() const noexcept { return current_; }
 
-    // Audio thread. Returns true when a new snapshot became current; `previous` is the snapshot that
-    // was current before (nullptr on the first acquisition) and is now owned by the caller, which
+    // Audio thread. Returns true when a new snapshot became current. `previous` is the snapshot that
+    // was current before (nullptr on the first acquisition). The caller now owns it and
     // must hand it back through retire(). Returns false when nothing is pending or the retire queue
-    // has no room, leaving the current snapshot untouched.
+    // has no room. It then leaves the current snapshot untouched.
     bool tryAcquire(Snapshot*& previous) noexcept {
         if (retire_.sizeApprox() + 2 > retire_.capacity()) {
             return false;
@@ -89,8 +89,8 @@ public:
         (void)pushed;
     }
 
-    // Background thread. Destroys every retired snapshot; returns how many. Safe to call at any time,
-    // including when nothing is retired, and on every wakeup of the worker loop.
+    // Background thread. Destroys every retired snapshot and returns the count. You can call it at
+    // any time, including when nothing is retired, and on every wakeup of the worker loop.
     std::size_t collect() noexcept {
         std::size_t count = 0;
         Snapshot* retired = nullptr;

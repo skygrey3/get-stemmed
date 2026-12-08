@@ -1,14 +1,14 @@
-# The pinned model catalog: the single source of truth for both the C++ ModelCatalog (which gets a
-# generated model_catalog_data.inc) and the downloader (`cmake -P cmake/StemModels.cmake`).
+# The pinned model catalog. It is the single source of truth for the C++ ModelCatalog, which gets a
+# generated model_catalog_data.inc, and for the downloader (`cmake -P cmake/StemModels.cmake`).
 #
-# Entry fields, pipe separated (commas are safe inside a field, pipes are not):
+# Fields use the pipe character as the separator. A comma is safe inside a field, a pipe is not:
 #   id | file name | SHA-256 | download URL | stem names, comma separated | licence | upstream repo
 #      | context pad, seconds
 #
-# The context pad is the minimum audio kept around a regional selection before inference. It is per
-# model: HTDemucs' mask depends on longer structure than Mel-Band RoFormer's, see the [model] pad
-# sweep in tests/model_tests.cpp. Hashes are the ones published in each Hugging Face repository's
-# SHA256SUMS.
+# The context pad is the minimum audio that stays around a regional selection before inference. The
+# value is per model. The HTDemucs mask depends on longer structure than the Mel-Band RoFormer mask.
+# See the [model] pad sweep in tests/model_tests.cpp. The hashes match the SHA256SUMS file of each
+# Hugging Face repository.
 
 set(STEM_EDITOR_MODEL_ENTRIES
     "htdemucs|htdemucs-42M-v1.0-F16.gguf|0531c009533f69d292f71263815d447ce23224062fbf6335db19d3577efb87c7|https://huggingface.co/thepatch/htdemucs-GGUF/resolve/main/htdemucs-42M-v1.0-F16.gguf|drums,bass,other,vocals|MIT|thepatch/htdemucs-GGUF|2.0"

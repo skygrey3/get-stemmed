@@ -4,7 +4,7 @@ StemWorkerThread::StemWorkerThread(stem_editor::StemEngine& engine) noexcept
     : juce::Thread("StemEditor worker"), engine_(engine) {}
 
 StemWorkerThread::~StemWorkerThread() {
-    // The owner calls stopThread() first; this is only a belt-and-braces wait, never a kill.
+    // The owner calls stopThread() first. This is only a belt-and-braces wait, never a kill.
     stopThread(-1);
 }
 

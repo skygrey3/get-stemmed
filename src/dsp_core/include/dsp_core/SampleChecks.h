@@ -53,7 +53,7 @@ inline std::int64_t sanitizeNonFinite(AudioBuffer& audio) noexcept {
     return maxAbs;
 }
 
-// Mean of every sample across every channel; a healthy musical signal sits well under 1e-4.
+// Mean of every sample across every channel. A healthy musical signal sits well under 1e-4.
 [[nodiscard]] inline double dcOffset(const AudioView& audio) noexcept {
     const auto total = static_cast<std::int64_t>(audio.numChannels) * audio.numSamples;
     if (total <= 0) {

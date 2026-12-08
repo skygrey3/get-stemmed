@@ -19,7 +19,7 @@ struct Scope {
 [[nodiscard]] bool inRealTimeScope() noexcept;
 void reset() noexcept;
 
-// Called by the replacements; public so the counters can be inspected from a test.
+// Called by the replacements. Public so the counters can be inspected from a test.
 void record() noexcept;
 
 } // namespace rtprobe

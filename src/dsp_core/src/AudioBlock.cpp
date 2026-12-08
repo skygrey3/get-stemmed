@@ -28,8 +28,8 @@ void AudioBuffer::clear() noexcept {
 }
 
 AudioView AudioBuffer::view() const {
-    // The channel pointer table is built once in resize(); reading it here is allocation-free, so a
-    // published (immutable) buffer can be viewed from the audio thread.
+    // resize() builds the channel pointer table once. Reading it here does not allocate, so the audio
+    // thread can take a view of a published buffer.
     AudioView view;
     view.channels = channelPointers_.empty() ? nullptr : channelPointers_.data();
     view.numChannels = numChannels_;

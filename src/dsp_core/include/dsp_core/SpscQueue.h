@@ -10,10 +10,11 @@ namespace stem_editor {
 // Single-producer / single-consumer ring buffer for hand-off between a hard real-time thread and a
 // background thread.
 //
-// tryPush() may only be called from the producer thread, tryPop() only from the consumer thread;
-// everything else (isEmpty, sizeApprox) is a relaxed snapshot and may be called from anywhere.
-// Neither operation allocates, locks, or constructs an object: the storage is preallocated and the
-// item is copied in and out. Capacity is the usable number of items, so the array holds Capacity + 1.
+// The producer thread alone calls tryPush(). The consumer thread alone calls tryPop(). Every other
+// call (isEmpty, sizeApprox) reads a relaxed snapshot and is safe from any thread.
+//
+// No call allocates, locks or constructs an object. The storage is preallocated, and each item is
+// copied in and out. Capacity counts usable items, so the array holds Capacity + 1 slots.
 template <typename T, std::size_t Capacity>
 class SpscQueue {
     static_assert(Capacity >= 2, "an SpscQueue needs room for at least two items");

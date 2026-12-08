@@ -108,7 +108,8 @@ std::filesystem::path resolveStemsRuntimeDirectory(std::string* error) {
         return fromEnv;
     }
 
-    // 2. An installed runtime (written by an installer, on any drive; never beside the .vst3).
+    // 2. An installed runtime that an installer wrote. It can sit on any drive, and never beside
+    //    the .vst3.
     const auto installed = installedRuntimeDirectory();
     if (!installed.empty()) {
         return installed;

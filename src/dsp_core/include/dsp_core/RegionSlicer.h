@@ -38,9 +38,9 @@ struct RegionPlan {
     [[nodiscard]] bool isValid() const noexcept;
 };
 
-// Plans one regional separation. The selection must be inside [0, totalSamples]; the caller (UI)
-// is responsible for clamping it beforehand. An out-of-range selection yields an invalid plan
-// rather than a silently clamped one.
+// Plans one regional separation. The selection must be inside [0, totalSamples]. The caller (the UI)
+// clamps it beforehand. An out-of-range selection yields an invalid plan and is never clamped
+// in silence.
 [[nodiscard]] RegionPlan planRegion(std::int64_t totalSamples, SelectionRange selection,
                                    double sampleRate, double contextPadSeconds = 1.0,
                                    double fadeSeconds = 0.02);
@@ -51,7 +51,7 @@ struct RegionPlan {
 // Copies the splice window out of a separated padded buffer.
 [[nodiscard]] AudioBuffer trimToSplice(const AudioBuffer& separatedPadded, const RegionPlan& plan);
 
-// Writes `spliceAudio` into `target` at plan.splice, crossfading the target's existing samples
+// Writes `spliceAudio` into `target` at plan.splice. It crossfades the existing samples of `target`
 // against the new ones over plan.fadeIn / plan.fadeOut. Never writes outside plan.splice, and
 // never allocates.
 void spliceWithCrossfade(AudioBuffer& target, const AudioBuffer& spliceAudio, const RegionPlan& plan,

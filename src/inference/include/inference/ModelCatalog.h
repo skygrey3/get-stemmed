@@ -27,14 +27,14 @@ struct ModelEntry {
 [[nodiscard]] const std::vector<ModelEntry>& modelCatalog();
 [[nodiscard]] const ModelEntry* findModel(std::string_view id);
 
-// <workspace>/models/<file name>, honouring STEM_EDITOR_MODEL_DIR through getModelDirectory().
+// <workspace>/models/<file name>. It honours STEM_EDITOR_MODEL_DIR through getModelDirectory().
 [[nodiscard]] std::filesystem::path modelPath(const ModelEntry& entry);
 
 // Lowercase hex SHA-256 of a file, or an empty string when it cannot be read.
 [[nodiscard]] std::string sha256Hex(const std::filesystem::path& path);
 
-// True when the file exists and its SHA-256 matches the pin. Fills `error` otherwise; a mismatch
-// (a truncated or swapped model) is reported with both hashes so it is obvious what happened.
+// True when the file exists and its SHA-256 matches the pin. Otherwise it fills `error`. A mismatch
+// (a truncated or swapped model) reports both hashes, so the cause is obvious.
 bool verifyFileSha256(const std::filesystem::path& path, std::string_view expectedHex,
                       std::string& error);
 

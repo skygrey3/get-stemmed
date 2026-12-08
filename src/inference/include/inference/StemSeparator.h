@@ -17,8 +17,8 @@ using CancelCallback = std::function<bool()>;
 
 struct SeparationRequest {
     AudioView input;
-    int shifts = 0;      // random time shifts averaged; 0 = one deterministic pass
-    float overlap = -1.0f; // segment overlap; negative = the model's own default
+    int shifts = 0;      // random time shifts averaged. 0 = one deterministic pass.
+    float overlap = -1.0f; // segment overlap. Negative = the model's own default.
     std::uint32_t seed = 0;
 };
 
@@ -29,8 +29,8 @@ struct StemResult {
     [[nodiscard]] bool isValid() const noexcept;
 };
 
-// Every backend (stems.cpp/ggml today, anything else later) implements this interface; the plugin
-// and the offline tools only talk to this, never to a specific runtime.
+// Every backend (stems.cpp/ggml today, another runtime later) implements this interface. The plugin
+// and the offline tools talk only to this interface, never to a specific runtime.
 class IStemSeparator {
 public:
     virtual ~IStemSeparator() = default;
@@ -39,8 +39,8 @@ public:
     [[nodiscard]] virtual std::size_t stemCount() const noexcept = 0;
     [[nodiscard]] virtual const char* stemName(std::size_t index) const = 0;
 
-    // Blocking, worker-thread only. Returns false on failure or cancellation; `result` is then
-    // left empty. Progress is reported between segments, never from the audio thread.
+    // Blocking, worker-thread only. Returns false on failure or cancellation, and leaves
+    // `result` empty. Progress arrives between segments, never from the audio thread.
     virtual bool separate(const SeparationRequest& request, StemResult& result,
                           const ProgressCallback& onProgress,
                           const CancelCallback& shouldCancel) = 0;
@@ -53,6 +53,9 @@ public:
         (void)shouldCancel;
         return true;
     }
+
+    // "Vulkan0", "CPU", ... for the UI badge. Empty when the backend has nothing to report.
+    [[nodiscard]] virtual std::string backendName() const { return {}; }
 };
 
 // Pass-through separator: one stem named "mix" that is a copy of the input. Used by the offline
@@ -76,9 +79,9 @@ public:
     explicit RegionalSeparator(IStemSeparator& separator, double contextPadSeconds = 1.0,
                                double fadeSeconds = 0.02);
 
-    // `target` is the full-length destination (same layout as `source`); it keeps everything
-    // outside plan.splice untouched. Returns false on an empty selection, a model failure or
-    // cancellation, leaving `target` untouched.
+    // `target` is the full-length destination with the same layout as `source`. It keeps every sample
+    // outside plan.splice. Returns false on an empty selection, a model failure or a cancellation, and
+    // then leaves `target` untouched.
     bool separateRegion(const AudioView& source, SelectionRange selection, FadeCurve curve,
                         AudioBuffer& target, const ProgressCallback& onProgress = {},
                         const CancelCallback& shouldCancel = {});

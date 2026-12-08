@@ -128,7 +128,7 @@ TEST_CASE("the regional pipeline splices an identity pass back without artefacts
         IdentitySeparator identity;
         RegionalSeparator pipeline(identity);
 
-        // The stem track starts as a copy of the source; the splice replaces the selection.
+        // The stem track starts as a copy of the source. The splice replaces the selection.
         AudioBuffer target = testaudio::copyOf(source);
 
         REQUIRE(pipeline.separateRegion(source.view(), selection, FadeCurve::ConstantGain, target));

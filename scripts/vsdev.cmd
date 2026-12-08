@@ -9,8 +9,8 @@ setlocal
 set "TOOLS=%~dp0..\..\tools"
 set "PATH=%TOOLS%\cmake\bin;%TOOLS%\ninja;%TOOLS%\pluginval;%PATH%"
 
-rem The presets point TEMP/TMP at ..\..\temp\tmp; cl.exe cannot create its intermediate files
-rem when that directory is missing, so make sure the workspace folders exist before every build.
+rem The presets point TEMP/TMP at ..\..\temp\tmp. cl.exe cannot create its intermediate files when
+rem that directory is missing. So make sure the workspace folders exist before every build.
 for %%d in ("%~dp0..\..\temp\tmp" "%~dp0..\..\temp\StemEditor" "%~dp0..\..\models" "%~dp0..\..\vst3_staging" "%~dp0..\..\cmake_cache") do (
     if not exist "%%~d" mkdir "%%~d" >nul 2>&1
 )
