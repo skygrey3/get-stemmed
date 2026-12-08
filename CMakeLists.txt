@@ -7,8 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# The workspace root (D:/dev/VST_PROJECT by default) holds the build caches, models, temp exports
-# and the VST3 staging folder next to the repository, so nothing lands on the Windows partition.
+# The workspace root holds the build caches, models, temp exports and the VST3 staging folder. It sits
+# next to the repository, so nothing lands on the Windows partition.
 get_filename_component(STEM_EDITOR_WORKSPACE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
 # Use /Zi instead of /ZI (Edit & Continue) on MSVC so ASan builds cleanly.
@@ -98,7 +98,7 @@ if(STEM_EDITOR_BUILD_TESTS)
 endif()
 
 # ------------------------------------------------------------------------------
-# Inference runtime + model catalog (D:-side caches, nothing beside the VST3)
+# Inference runtime + model catalog (workspace-side caches, nothing beside the VST3)
 # ------------------------------------------------------------------------------
 include(cmake/StemsRuntime.cmake)
 include(cmake/StemModels.cmake)
@@ -120,6 +120,8 @@ add_library(dsp_core STATIC
     src/dsp_core/src/Crossfade.cpp
     src/dsp_core/src/RegionSlicer.cpp
     src/dsp_core/src/Resampler.cpp
+    src/dsp_core/src/TimelineMapping.cpp
+    src/dsp_core/src/WaveformPeaks.cpp
 )
 target_include_directories(dsp_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp_core/include
@@ -199,6 +201,7 @@ if(STEM_EDITOR_BUILD_PLUGIN)
         src/plugin/PluginProcessor.cpp
         src/plugin/PluginEditor.cpp
         src/plugin/StemWorkerThread.cpp
+        src/plugin/WaveformView.cpp
     )
 
     target_compile_definitions(StemEditor PUBLIC
@@ -253,6 +256,8 @@ if(STEM_EDITOR_BUILD_TESTS)
         tests/snapshot_exchange_tests.cpp
         tests/spsc_queue_tests.cpp
         tests/stem_engine_tests.cpp
+        tests/wav_format_tests.cpp
+        tests/waveform_tests.cpp
     )
     target_link_libraries(stem_editor_tests PRIVATE
         dsp_core
@@ -266,4 +271,36 @@ if(STEM_EDITOR_BUILD_TESTS)
 
     # PRE_TEST: the test binary (and its ASan runtime) only runs under ctest, not during the build.
     catch_discover_tests(stem_editor_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 900)
+
+    # FLAC/Ogg writing and MP3 reading only exist inside JUCE, so this suite is built alongside the
+    # plugin instead of in the JUCE-free ASan tree. It reads every export format back through JUCE's
+    # own readers, which is what the dr_wav-only tests could not do.
+    if(STEM_EDITOR_BUILD_PLUGIN)
+        juce_add_console_app(stem_editor_format_tests PRODUCT_NAME "stem_editor_format_tests")
+        target_sources(stem_editor_format_tests PRIVATE
+            tests/juce_format_tests.cpp
+        )
+        target_include_directories(stem_editor_format_tests PRIVATE src/plugin)
+        target_compile_definitions(stem_editor_format_tests PRIVATE
+            JUCE_USE_MP3AUDIOFORMAT=1
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0
+            STEM_EDITOR_TEST_MP3_DEFAULT="${STEM_EDITOR_TEST_TEMP_DIR}/fixtures/tone-3s.mp3"
+        )
+        target_link_libraries(stem_editor_format_tests
+            PRIVATE
+                inference
+                dsp_core
+                project_warnings
+                juce::juce_audio_formats
+                juce::juce_audio_basics
+                juce::juce_core
+                Catch2::Catch2WithMain
+            PUBLIC
+                juce::juce_recommended_config_flags
+                juce::juce_recommended_warning_flags
+        )
+        catch_discover_tests(stem_editor_format_tests DISCOVERY_MODE PRE_TEST
+                             PROPERTIES TIMEOUT 300)
+    endif()
 endif()
