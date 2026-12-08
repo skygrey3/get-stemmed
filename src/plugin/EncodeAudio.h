@@ -58,20 +58,21 @@ inline bool encodeAudioFile(const std::filesystem::path& path, const AudioView& 
     const juce::File file(juce::String(path.wstring().c_str()));
     file.deleteFile();
 
-    auto stream = std::unique_ptr<juce::FileOutputStream>(file.createOutputStream());
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
     if (stream == nullptr) {
         error = "could not open " + path.string() + " for writing";
         return false;
     }
 
-    // createWriterFor takes ownership of the stream only when it succeeds.
-    auto* rawStream = stream.release();
-    std::unique_ptr<juce::AudioFormatWriter> writer(
-        encoder->createWriterFor(rawStream, audio.sampleRate,
-                                 static_cast<unsigned>(audio.numChannels), bitsPerSample, {},
-                                 quality));
+    const auto options = juce::AudioFormatWriterOptions{}
+                             .withSampleRate(audio.sampleRate)
+                             .withNumChannels(audio.numChannels)
+                             .withBitsPerSample(bitsPerSample)
+                             .withQualityOptionIndex(quality);
+
+    // On success the writer takes the stream and sets this pointer to null.
+    auto writer = encoder->createWriterFor(stream, options);
     if (writer == nullptr) {
-        delete rawStream;
         error = std::string("no writer is available for ") + exportFormatLabel(format);
         return false;
     }

@@ -14,7 +14,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -225,10 +224,10 @@ TEST_CASE("a stale length estimate is not treated as a decode failure", "[juce][
 
 TEST_CASE("a real MP3 decodes in full through the plugin's decode path", "[juce][mp3]") {
     auto fixturePath = juce::String(STEM_EDITOR_TEST_MP3_DEFAULT);
-    if (const char* overridePath = std::getenv("STEM_EDITOR_TEST_MP3")) {
-        if (overridePath[0] != '\0') {
-            fixturePath = juce::String(overridePath);
-        }
+    const auto overridePath =
+        juce::SystemStats::getEnvironmentVariable("STEM_EDITOR_TEST_MP3", {});
+    if (overridePath.isNotEmpty()) {
+        fixturePath = overridePath;
     }
 
     const juce::File fixture(fixturePath);
