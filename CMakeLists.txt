@@ -7,6 +7,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Release builds use link-time optimization (MSVC /GL + /LTCG). Debug and ASan builds skip it, so
+# their edit-build-test loop stays fast.
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
+
 # The workspace root holds the build caches, models, temp exports and the VST3 staging folder. It sits
 # next to the repository, so nothing lands on the Windows partition.
 get_filename_component(STEM_EDITOR_WORKSPACE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
