@@ -267,3 +267,70 @@ TEST_CASE("a real MP3 decodes in full through the plugin's decode path", "[juce]
     }
     CHECK(peak > 0.05); // a silent decode is not a success
 }
+
+TEST_CASE("a decode stops at the memory budget with an error, never with a short clip",
+          "[juce][memory]") {
+    constexpr std::int64_t kFrames = 48000 * 4; // 4 s at 48 kHz
+
+    struct FakeReader final : juce::AudioFormatReader {
+        explicit FakeReader(std::int64_t declared) : juce::AudioFormatReader(nullptr, "fake") {
+            sampleRate = 48000.0;
+            bitsPerSample = 32;
+            usesFloatingPointData = false;
+            numChannels = 2;
+            lengthInSamples = declared;
+        }
+
+        bool readSamples(int* const* dest, int numDestChannels, int startOffset,
+                         std::int64_t sampleNumberInSource, int numSamples) override {
+            if (sampleNumberInSource >= kFrames) {
+                return false; // the real end of the stream
+            }
+
+            const auto frames = static_cast<int>(
+                std::min<std::int64_t>(numSamples, kFrames - sampleNumberInSource));
+            for (int c = 0; c < numDestChannels; ++c) {
+                auto* out = dest[c] + startOffset;
+                for (int i = 0; i < frames; ++i) {
+                    out[i] = 1000 * (c + 1);
+                }
+                for (int i = frames; i < numSamples; ++i) {
+                    out[i] = 0;
+                }
+            }
+            return true;
+        }
+    };
+
+    constexpr std::int64_t kFree = 8LL * 1024 * 1024 * 1024;
+
+    SECTION("a declared length over the budget fails before the first read") {
+        FakeReader reader(kFrames);
+        AudioBuffer decoded;
+        std::string error;
+
+        CHECK_FALSE(plugin::decodeAudioFile(reader, decoded, error, 2, 48000, kFree));
+        CHECK(error.find("needs about") != std::string::npos);
+        CHECK(error.find("is free") != std::string::npos);
+        CHECK(decoded.numSamples() == 0); // no partial clip is handed on
+    }
+
+    SECTION("a stream longer than its estimate stops at the budget with an error") {
+        FakeReader reader(48000); // the estimate says 1 s, the stream holds 4 s
+        AudioBuffer decoded;
+        std::string error;
+
+        CHECK_FALSE(plugin::decodeAudioFile(reader, decoded, error, 2, 48000 * 2, kFree));
+        CHECK(error.find("needs about") != std::string::npos);
+        CHECK(decoded.numSamples() == 0);
+    }
+
+    SECTION("a budget that covers the clip keeps every frame") {
+        FakeReader reader(kFrames);
+        AudioBuffer decoded;
+        std::string error;
+
+        REQUIRE(plugin::decodeAudioFile(reader, decoded, error, 2, kFrames, kFree));
+        CHECK(decoded.numSamples() == kFrames);
+    }
+}

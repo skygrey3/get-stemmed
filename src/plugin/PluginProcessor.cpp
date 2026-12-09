@@ -16,9 +16,9 @@
 
 namespace {
 
-// The snapshot holds one full-length buffer per stem plus the mix, and a swap needs two copies in
-// flight, so the clip budget is deliberately conservative for Milestone 3.
-constexpr std::int64_t kMaxClipFrames = 5 * 60 * 48000; // five minutes at 48 kHz
+// Half of the free RAM goes to the clip. The rest stays free for the host DAW, the model and the
+// stem buffers that appear after a separation.
+constexpr double kMemoryHeadroom = 0.5;
 
 juce::String toJuceString(const std::filesystem::path& path) {
     const auto wide = path.wstring();
@@ -213,8 +213,14 @@ stem_editor::StemEngine::Options StemEditorAudioProcessor::makeEngineOptions() {
         }
 
         // MP3 reports an estimated length, so the decoder tolerates a short read instead of
-        // demanding exactly lengthInSamples frames (see DecodeAudio.h).
-        return stem_editor::plugin::decodeAudioFile(*reader, out, error, 2, kMaxClipFrames);
+        // demanding exactly lengthInSamples frames (see DecodeAudio.h). The frame limit comes from
+        // the free RAM, and a clip that passes it is rejected, never trimmed.
+        const auto free = stem_editor::querySystemMemory().availableBytes;
+        const auto budget = stem_editor::usableBytes(free, kMemoryHeadroom);
+        const auto frameLimit =
+            budget > 0 ? budget / static_cast<std::int64_t>(sizeof(float) * 2) : 0;
+
+        return stem_editor::plugin::decodeAudioFile(*reader, out, error, 2, frameLimit, free);
     };
 
     options.createSeparator = [](std::string_view modelId,
@@ -225,7 +231,8 @@ stem_editor::StemEngine::Options StemEditorAudioProcessor::makeEngineOptions() {
     options.exportRoot = stem_editor::getTempExportDirectory();
     options.sessionLabel = "StemEditor";
     options.defaultModelId = currentModelId().toStdString();
-    options.maxClipSamples = kMaxClipFrames;
+    options.availableMemoryBytes = [] { return stem_editor::querySystemMemory().availableBytes; };
+    options.memoryHeadroomFraction = kMemoryHeadroom;
     options.exportFormat =
         static_cast<stem_editor::ExportFormat>(exportFormatChoice());
     options.exportMask = exportMask_.load(std::memory_order_acquire);

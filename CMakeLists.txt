@@ -124,6 +124,7 @@ add_library(dsp_core STATIC
     src/dsp_core/src/AudioBlock.cpp
     src/dsp_core/src/AuditionTransport.cpp
     src/dsp_core/src/Crossfade.cpp
+    src/dsp_core/src/MemoryBudget.cpp
     src/dsp_core/src/RegionSlicer.cpp
     src/dsp_core/src/Resampler.cpp
     src/dsp_core/src/TimelineMapping.cpp
@@ -254,6 +255,7 @@ if(STEM_EDITOR_BUILD_TESTS)
         tests/app_paths_tests.cpp
         tests/audition_transport_tests.cpp
         tests/crossfade_tests.cpp
+        tests/memory_budget_tests.cpp
         tests/model_tests.cpp
         tests/pipeline_tests.cpp
         tests/region_slicer_tests.cpp

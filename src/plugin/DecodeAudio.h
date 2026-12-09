@@ -1,6 +1,7 @@
 #pragma once
 
 #include <dsp_core/AudioBlock.h>
+#include <dsp_core/MemoryBudget.h>
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -23,9 +24,12 @@ namespace stem_editor::plugin {
 //   * it keeps probing past a too-short estimate while real audio keeps arriving.
 // Only a first read that yields nothing, or a genuinely invalid sample, is an error.
 //
-// `maxFrames` (0 = unlimited) caps the decoded length. Returns false with `error` set.
+// `frameLimit` (0 = unlimited) is a hard memory budget, never a trim point. A file that would pass
+// it is rejected with an error that names the memory it needs and the memory that is free.
+// Returns false with `error` set.
 inline bool decodeAudioFile(juce::AudioFormatReader& reader, AudioBuffer& out, std::string& error,
-                            int maxChannels = 2, std::int64_t maxFrames = 0) {
+                            int maxChannels = 2, std::int64_t frameLimit = 0,
+                            std::int64_t availableBytes = 0) {
     error.clear();
     out = {};
 
@@ -39,8 +43,20 @@ inline bool decodeAudioFile(juce::AudioFormatReader& reader, AudioBuffer& out, s
         return false;
     }
 
-    const auto limit = maxFrames > 0 ? maxFrames : std::numeric_limits<std::int64_t>::max();
+    const auto budgeted = frameLimit > 0;
+    const auto limit = budgeted ? frameLimit : std::numeric_limits<std::int64_t>::max();
     constexpr int kChunkFrames = 65536;
+
+    const auto overBudget = [&](std::int64_t frames) {
+        error = "the clip needs about " +
+                stem_editor::formatBytes(stem_editor::audioBufferBytes(frames, channels)) +
+                ", and " + stem_editor::formatBytes(availableBytes) + " is free";
+        return false;
+    };
+
+    if (budgeted && declared > limit) {
+        return overBudget(declared);
+    }
 
     AudioBuffer decoded(channels,
                         std::max<std::int64_t>(kChunkFrames, std::min(declared, limit)), rate);
@@ -124,6 +140,22 @@ inline bool decodeAudioFile(juce::AudioFormatReader& reader, AudioBuffer& out, s
     if (position <= 0) {
         error = "the file could not be decoded";
         return false;
+    }
+
+    // The budget stopped the read, not the file. One more chunk with audio in it means a rejection.
+    if (budgeted && position >= limit) {
+        bool moreAudio = false;
+        if (readBlock(kChunkFrames)) {
+            for (int i = 0; i < kChunkFrames && !moreAudio; ++i) {
+                for (int c = 0; c < channels && !moreAudio; ++c) {
+                    moreAudio = block.getSample(c, i) != 0.0f;
+                }
+            }
+        }
+
+        if (moreAudio) {
+            return overBudget(limit);
+        }
     }
 
     // Keep the declared length when the decoder agrees with it. Otherwise keep the real audio and

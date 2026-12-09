@@ -1,6 +1,7 @@
 #include <inference/StemEngine.h>
 
 #include <dsp_core/Crossfade.h>
+#include <dsp_core/MemoryBudget.h>
 #include <dsp_core/Resampler.h>
 #include <inference/ModelCatalog.h>
 
@@ -267,6 +268,13 @@ void StemEngine::fail(const std::string& message) {
     failed_.fetch_add(1, std::memory_order_relaxed);
 }
 
+std::int64_t StemEngine::freeMemoryBytes() const {
+    if (!options_.availableMemoryBytes) {
+        return querySystemMemory().availableBytes;
+    }
+    return options_.availableMemoryBytes();
+}
+
 bool StemEngine::ensureSeparator(const std::string& modelId, std::string& error) {
     if (separator_ != nullptr && separatorModelId_ == modelId) {
         return true;
@@ -347,10 +355,11 @@ void StemEngine::runLoad(const Job& job) {
         return;
     }
 
-    if (options_.maxClipSamples > 0 && audio.numSamples() > options_.maxClipSamples) {
-        fail("the file is too long for the current buffer budget (" +
-             std::to_string(audio.numSamples() / static_cast<std::int64_t>(audio.sampleRate())) +
-             " s)");
+    // A decoded clip that cannot fit in the free RAM is an error, never a shorter clip.
+    const auto mixBytes = audioBufferBytes(audio.numSamples(), audio.numChannels());
+    if (!withinBudget(mixBytes, freeMemoryBytes(), options_.memoryHeadroomFraction)) {
+        fail("this clip needs about " + formatBytes(mixBytes) + ", and " +
+             formatBytes(freeMemoryBytes()) + " is free");
         return;
     }
 
@@ -526,13 +535,29 @@ void StemEngine::runSeparate(const Job& job) {
 
     std::vector<AudioBuffer> targets;
     if (document.stems.empty()) {
+        // Peak use: the mix, one full-length buffer per stem, one export slice, and one resampled
+        // copy of each buffer when the host rate differs from the file rate.
+        const auto clipBytes = audioBufferBytes(document.length, document.mix->numChannels());
+        const auto hostRate = hostSampleRate_.load(std::memory_order_acquire);
+        const auto resamples = std::abs(hostRate - document.sourceRate) > 1e-6;
+        const auto copies = 2 + static_cast<std::int64_t>(stemCount) +
+                            (resamples ? 1 + static_cast<std::int64_t>(stemCount) : 0);
+        const auto required = clipBytes * copies;
+
+        if (!withinBudget(required, freeMemoryBytes(), options_.memoryHeadroomFraction)) {
+            fail(std::to_string(stemCount) + " stems of this clip need about " +
+                 formatBytes(required) + ", and " + formatBytes(freeMemoryBytes()) +
+                 " is free");
+            return;
+        }
+
         for (std::size_t i = 0; i < stemCount; ++i) {
             targets.emplace_back(document.mix->numChannels(), document.length,
                                  document.sourceRate);
         }
     } else if (document.stems.size() != stemCount) {
         fail("this clip already has " + std::to_string(document.stems.size()) +
-             " stems; " + modelId + " produces " + std::to_string(stemCount) +
+             " stems. " + modelId + " produces " + std::to_string(stemCount) +
              " (load the file again to switch models)");
         return;
     } else {

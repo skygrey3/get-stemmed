@@ -55,7 +55,9 @@ public:
         ExportFormat exportFormat = ExportFormat::Wav24;
         EncodeFn encode; // optional: FLAC/OGG need the plugin's JUCE encoder
         unsigned exportMask = 0xFFFFu; // bit i set = stem i is written
-        std::int64_t maxClipSamples = 0; // 0 = no cap
+        // Free RAM in bytes, as the OS reports it. Tests inject a fixed figure.
+        std::function<std::int64_t()> availableMemoryBytes;
+        double memoryHeadroomFraction = 0.5;
         std::chrono::hours staleSessionAge{24 * 7};
     };
 
@@ -181,6 +183,8 @@ private:
     void handlePendingRender();
     void fail(const std::string& message);
     void setState(State state) noexcept { state_.store(state, std::memory_order_release); }
+
+    [[nodiscard]] std::int64_t freeMemoryBytes() const;
 
     [[nodiscard]] std::uint64_t nextRevision() noexcept {
         return ++revisionCounter_;
