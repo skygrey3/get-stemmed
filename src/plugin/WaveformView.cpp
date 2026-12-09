@@ -10,16 +10,54 @@ using namespace stem_editor;
 namespace {
 
 constexpr int kOverviewHeight = 18;
+constexpr int kRulerHeight = 16;
 constexpr int kMaxChannelHeight = 150;
 constexpr int kHandleTolerance = 6;
+constexpr float kHandleWidth = 7.0f;
+constexpr float kHandleHeight = 12.0f;
 constexpr double kMinSelectionPixels = 1.0;
 constexpr double kMinThumbWidth = 10.0;
+constexpr double kMinTickSpacingPixels = 80.0;
 
 juce::String secondsLabel(std::int64_t samples, double rate) {
     if (!(rate > 0.0)) {
         return {};
     }
     return juce::String(static_cast<double>(samples) / rate, 3) + " s";
+}
+
+// Minutes, seconds and optional milliseconds. A fixed width keeps the ruler labels steady.
+juce::String clockLabel(double seconds, bool withMillis) {
+    const auto totalMs = static_cast<long long>(std::llround(seconds * 1000.0));
+    const auto minutes = totalMs / 60000;
+    const auto secs = (totalMs % 60000) / 1000;
+    const auto millis = totalMs % 1000;
+
+    auto text = juce::String(minutes) + ":" + juce::String(secs).paddedLeft('0', 2);
+    if (withMillis) {
+        text << "." << juce::String(millis).paddedLeft('0', 3);
+    }
+    return text;
+}
+
+// The smallest round step that keeps two labels about 80 px apart.
+double chooseTickStep(double samplesPerPixel, double sampleRate) {
+    static constexpr double steps[] = {0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2,
+                                       0.5,   1.0,   2.0,   5.0,  10.0, 15.0, 30.0, 60.0,
+                                       120.0, 300.0, 600.0};
+    constexpr auto count = sizeof(steps) / sizeof(steps[0]);
+
+    if (!(samplesPerPixel > 0.0) || !(sampleRate > 0.0)) {
+        return steps[count - 1];
+    }
+
+    const auto pixelsPerSecond = sampleRate / samplesPerPixel;
+    for (const auto step : steps) {
+        if (step * pixelsPerSecond >= kMinTickSpacingPixels) {
+            return step;
+        }
+    }
+    return steps[count - 1];
 }
 
 } // namespace
@@ -39,7 +77,7 @@ void WaveformView::setDocument(std::shared_ptr<const AudioBuffer> mix,
     auto& lane = lanes_.front();
     lane.name = name.isNotEmpty() ? name : juce::String("no file");
     lane.isStem = false;
-    lane.colour = stem_editor::theme::accent;
+    lane.colour = stem_editor::theme::mixWave;
 
     if (lane.buffer != mix || lane.peaks != peaks) {
         lane.buffer = std::move(mix);
@@ -129,13 +167,15 @@ void WaveformView::setPlayheadSamples(std::int64_t sample) {
 
     // Repaint only inside the plot. A line that sits off screen must not dirty the legend.
     const auto area = waveArea();
-    const auto stripe = [&area](int x) {
-        return area.withX(x - 2).withWidth(5).getIntersection(area);
+    const auto ruler = rulerArea();
+    const auto stripe = [&area, &ruler, this](int x) {
+        repaint(area.withX(x - 2).withWidth(5).getIntersection(area));
+        repaint(ruler.withX(x - 5).withWidth(11).getIntersection(ruler));
     };
     if (oldX >= 0) {
-        repaint(stripe(oldX));
+        stripe(oldX);
     }
-    repaint(stripe(newX));
+    stripe(newX);
 }
 
 void WaveformView::setLoopEnabled(bool enabled) {
@@ -188,7 +228,13 @@ void WaveformView::layoutLanes() {
 }
 
 juce::Rectangle<int> WaveformView::laneArea() const {
-    return getLocalBounds().withTrimmedBottom(kOverviewHeight).withTrimmedTop(4);
+    return getLocalBounds().withTrimmedBottom(kOverviewHeight).withTrimmedTop(kRulerHeight);
+}
+
+// The ruler sits above the lanes and shares their X range, so a tick lines up with the samples.
+juce::Rectangle<int> WaveformView::rulerArea() const {
+    return getLocalBounds().withTrimmedBottom(kOverviewHeight).removeFromTop(kRulerHeight)
+        .withTrimmedLeft(gutter_).withTrimmedRight(6);
 }
 
 juce::Rectangle<int> WaveformView::waveArea() const {
@@ -196,8 +242,10 @@ juce::Rectangle<int> WaveformView::waveArea() const {
     return area.withTrimmedLeft(gutter_).withTrimmedRight(6);
 }
 
+// The overview bar spans the same X range as the plot, so both describe one timeline.
 juce::Rectangle<int> WaveformView::overviewArea() const {
-    return getLocalBounds().removeFromBottom(kOverviewHeight).reduced(6, 2);
+    return getLocalBounds().removeFromBottom(kOverviewHeight).reduced(0, 2)
+        .withTrimmedLeft(gutter_).withTrimmedRight(6);
 }
 
 juce::Rectangle<int> WaveformView::laneBounds(int lane) const {
@@ -212,7 +260,7 @@ juce::Rectangle<int> WaveformView::laneControlBounds(int lane) const {
     if (bounds.isEmpty()) {
         return {};
     }
-    return bounds.withWidth(gutter_).reduced(6, 3);
+    return bounds.withWidth(gutter_).reduced(10, 3);
 }
 
 std::int64_t WaveformView::sampleAtX(int x) const {
@@ -237,13 +285,21 @@ void WaveformView::notifySelection() {
 
 void WaveformView::paint(juce::Graphics& graphics) {
     graphics.fillAll(stem_editor::theme::background);
+    drawRuler(graphics);
 
     if (lanes_.empty()) {
-        graphics.setColour(stem_editor::theme::dimText);
+        auto box = getLocalBounds().withTrimmedTop(kRulerHeight).reduced(40);
+        const auto titleArea = box.withSizeKeepingCentre(box.getWidth(), 22).translated(0, -12);
+
+        graphics.setColour(stem_editor::theme::text);
         graphics.setFont(juce::FontOptions(15.0f));
-        graphics.drawFittedText("Drop an audio file here, or click Load",
-                                getLocalBounds().reduced(40), juce::Justification::centred, 2);
-        drawOverview(graphics);
+        graphics.drawFittedText("Drop an audio file here, or click Load", titleArea,
+                                juce::Justification::centred, 1);
+
+        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.7f));
+        graphics.setFont(juce::FontOptions(12.0f));
+        graphics.drawText("WAV, FLAC, AIFF, MP3", titleArea.translated(0, 26),
+                          juce::Justification::centred, false);
         return;
     }
 
@@ -255,6 +311,7 @@ void WaveformView::paint(juce::Graphics& graphics) {
     {
         juce::Graphics::ScopedSaveState clipped(graphics);
         graphics.reduceClipRegion(waveArea());
+        drawGrid(graphics);
         drawSelection(graphics);
         drawPlayhead(graphics);
     }
@@ -281,6 +338,91 @@ void WaveformView::paint(juce::Graphics& graphics) {
     }
 }
 
+void WaveformView::drawRuler(juce::Graphics& graphics) const {
+    const auto bar =
+        getLocalBounds().withTrimmedBottom(kOverviewHeight).removeFromTop(kRulerHeight);
+    if (bar.isEmpty()) {
+        return;
+    }
+
+    graphics.setColour(stem_editor::theme::panel);
+    graphics.fillRect(bar);
+    graphics.setColour(stem_editor::theme::gutter);
+    graphics.fillRect(bar.withWidth(gutter_));
+    graphics.setColour(stem_editor::theme::outline);
+    graphics.drawHorizontalLine(bar.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
+    graphics.fillRect(gutter_ - 1, bar.getY(), 1, bar.getHeight());
+
+    if (mapping_.totalSamples() <= 0 || !(mapping_.sampleRate() > 0.0)) {
+        return;
+    }
+
+    const auto area = rulerArea();
+    const auto rate = mapping_.sampleRate();
+    const auto step = chooseTickStep(mapping_.samplesPerPixel(), rate);
+    const auto showMillis = step < 1.0;
+    const auto start = mapping_.viewStartSamples() / rate;
+    const auto end = mapping_.viewEndSamples() / rate;
+
+    graphics.setFont(juce::FontOptions(10.0f));
+
+    for (auto t = std::ceil(start / step) * step; t <= end + 1e-9; t += step) {
+        const auto x = static_cast<float>(xForSample(static_cast<std::int64_t>(t * rate)));
+        if (x < static_cast<float>(area.getX()) || x > static_cast<float>(area.getRight())) {
+            continue;
+        }
+
+        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.6f));
+        graphics.fillRect(x, static_cast<float>(area.getBottom() - 4), 1.0f, 3.0f);
+
+        // A label that would spill past the right edge stays off, so nothing is cut in half.
+        if (x + 64.0f > static_cast<float>(area.getRight())) {
+            continue;
+        }
+
+        graphics.setColour(stem_editor::theme::dimText);
+        graphics.drawText(clockLabel(t, showMillis),
+                          juce::Rectangle<int>(static_cast<int>(x) + 3, area.getY(), 80,
+                                               kRulerHeight - 3),
+                          juce::Justification::centredLeft, false);
+    }
+
+    // The playhead gets a head in the ruler, so it is never mistaken for the selection edge.
+    if (playhead_ >= 0 && mapping_.isSampleVisible(static_cast<double>(playhead_))) {
+        const auto x = static_cast<float>(xForSample(playhead_));
+        if (x >= static_cast<float>(area.getX()) && x <= static_cast<float>(area.getRight())) {
+            juce::Path head;
+            const auto bottom = static_cast<float>(area.getBottom() - 1);
+            head.addTriangle(x - 4.0f, bottom - 6.0f, x + 4.0f, bottom - 6.0f, x, bottom);
+            graphics.setColour(stem_editor::theme::playhead);
+            graphics.fillPath(head);
+        }
+    }
+}
+
+void WaveformView::drawGrid(juce::Graphics& graphics) const {
+    if (mapping_.totalSamples() <= 0 || !(mapping_.sampleRate() > 0.0)) {
+        return;
+    }
+
+    const auto wave = waveArea();
+    const auto rate = mapping_.sampleRate();
+    const auto step = chooseTickStep(mapping_.samplesPerPixel(), rate);
+    const auto start = mapping_.viewStartSamples() / rate;
+    const auto end = mapping_.viewEndSamples() / rate;
+
+    graphics.setColour(stem_editor::theme::gridLine);
+
+    for (auto t = std::ceil(start / step) * step; t <= end + 1e-9; t += step) {
+        const auto x = static_cast<float>(xForSample(static_cast<std::int64_t>(t * rate)));
+        if (x < static_cast<float>(wave.getX()) || x > static_cast<float>(wave.getRight())) {
+            continue;
+        }
+        graphics.fillRect(x, static_cast<float>(wave.getY()), 1.0f,
+                          static_cast<float>(wave.getHeight()));
+    }
+}
+
 void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle<int> bounds) const {
     if (bounds.isEmpty()) {
         return;
@@ -293,24 +435,40 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
     graphics.setColour(stem_editor::theme::gutter);
     graphics.fillRect(bounds.withWidth(gutter_));
 
-    // Gutter: name plus a role tag.
-    graphics.setColour(stem_editor::theme::text);
-    graphics.setFont(juce::FontOptions(13.0f).withStyle("Bold"));
-    graphics.drawText(lane.name, bounds.getX() + 10, bounds.getY() + 3,
-                      std::max(10, gutter_ - 20), 16, juce::Justification::centredLeft, true);
+    // A track colour bar, the same way a DAW marks a track. The strip controls sit under the name.
+    graphics.setColour(index == 0 ? stem_editor::theme::dimText : lane.colour);
+    graphics.fillRect(bounds.getX(), bounds.getY(), 3, bounds.getHeight());
 
-    graphics.setColour(lane.isStem ? lane.colour : stem_editor::theme::dimText);
-    graphics.setFont(juce::FontOptions(10.5f));
-    graphics.drawText(lane.isStem ? "stem" : "original", bounds.getX() + 10, bounds.getY() + 19,
-                      std::max(10, gutter_ - 20), 12, juce::Justification::centredLeft, true);
+    graphics.setColour(stem_editor::theme::text);
+    graphics.setFont(juce::FontOptions(12.0f).withStyle("Bold"));
+    graphics.drawText(lane.name, bounds.getX() + 10, bounds.getY() + 4,
+                      std::max(10, gutter_ - 18), 16, juce::Justification::centredLeft, true);
+
+    // The clip lane has no strip, so the space under the name carries the clip facts.
+    if (index == 0 && lane.buffer != nullptr && lane.buffer->sampleRate() > 0.0) {
+        const auto seconds = static_cast<double>(lane.buffer->numSamples()) / lane.buffer->sampleRate();
+        const auto info = juce::String(lane.buffer->sampleRate() / 1000.0, 1) + " kHz   " +
+                          juce::String(lane.buffer->numChannels()) + " ch   " +
+                          clockLabel(seconds, false);
+
+        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.85f));
+        graphics.setFont(juce::FontOptions(10.0f));
+        graphics.drawText(info, bounds.getX() + 10, bounds.getY() + 20, std::max(10, gutter_ - 18),
+                          12, juce::Justification::centredLeft, true);
+    }
+
+    // A divider under each lane, so two lanes never read as one band.
+    graphics.setColour(stem_editor::theme::outline);
+    graphics.drawHorizontalLine(bounds.getBottom() - 1, static_cast<float>(bounds.getX()),
+                                static_cast<float>(bounds.getRight()));
+    graphics.fillRect(gutter_ - 1, bounds.getY(), 1, bounds.getHeight());
 
     auto wave = waveArea().withY(bounds.getY()).withHeight(bounds.getHeight());
 
-    graphics.setColour(stem_editor::theme::outline);
-    graphics.drawHorizontalLine(wave.getCentreY(), static_cast<float>(wave.getX()),
-                                static_cast<float>(wave.getRight()));
-
     if (lane.buffer == nullptr) {
+        graphics.setColour(stem_editor::theme::outline);
+        graphics.drawHorizontalLine(wave.getCentreY(), static_cast<float>(wave.getX()),
+                                    static_cast<float>(wave.getRight()));
         graphics.setColour(stem_editor::theme::dimText.withAlpha(0.45f));
         graphics.setFont(juce::FontOptions(11.0f));
         graphics.drawText(lane.isStem ? "not separated yet" : "no audio",
@@ -319,6 +477,9 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
     }
 
     if (lane.peaks == nullptr || lane.peaks->isEmpty()) {
+        graphics.setColour(stem_editor::theme::outline);
+        graphics.drawHorizontalLine(wave.getCentreY(), static_cast<float>(wave.getX()),
+                                    static_cast<float>(wave.getRight()));
         graphics.setColour(stem_editor::theme::dimText.withAlpha(0.45f));
         graphics.setFont(juce::FontOptions(11.0f));
         graphics.drawText("waveform not ready", wave.withTrimmedRight(12),
@@ -337,6 +498,14 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
 
     graphics.saveState();
     graphics.reduceClipRegion(wave);
+
+    // One zero line per channel. It also stands in for silence once the envelope skips a quiet bucket.
+    graphics.setColour(stem_editor::theme::outline);
+    for (int c = 0; c < channels; ++c) {
+        graphics.drawHorizontalLine(blockTop + c * subHeight + subHeight / 2,
+                                    static_cast<float>(wave.getX()),
+                                    static_cast<float>(wave.getRight()));
+    }
 
     for (int c = 0; c < channels; ++c) {
         const juce::Rectangle<int> sub(wave.getX(), blockTop + c * subHeight, wave.getWidth(),
@@ -383,6 +552,11 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
             const auto s1 = static_cast<std::int64_t>(std::ceil(mapping_.sampleForX(x + 1)));
             const auto peak = lane.peaks->range(c, s0, s1, level);
 
+            // A quiet bucket shows only the zero line. A bright stripe across silence reads as signal.
+            if (peak.max - peak.min < 0.004f) {
+                continue;
+            }
+
             const auto top = mid - peak.max * half;
             const auto bottom = mid - peak.min * half;
             graphics.fillRect(sub.getX() + x, static_cast<int>(top), 1,
@@ -407,18 +581,48 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
         const auto before = std::max<std::int64_t>(0, selectionStart_ - pad);
         const auto after = std::min<std::int64_t>(total, selectionEnd_ + pad);
 
-        graphics.setColour(stem_editor::theme::padZone.withAlpha(0.10f));
+        // A light hatch marks the pad as context. A flat amber wash read as a third selection.
+        const auto drawPad = [&graphics, &wave](float left, float right, float edge) {
+            const juce::Rectangle<float> zone(left, static_cast<float>(wave.getY()),
+                                              right - left, static_cast<float>(wave.getHeight()));
+            if (zone.getWidth() <= 0.0f) {
+                return;
+            }
+
+            graphics.setColour(stem_editor::theme::padZone.withAlpha(0.04f));
+            graphics.fillRect(zone);
+
+            {
+                juce::Graphics::ScopedSaveState saved(graphics);
+                graphics.reduceClipRegion(zone.toNearestInt());
+                graphics.setColour(stem_editor::theme::padZone.withAlpha(0.12f));
+                for (auto x = zone.getX() - zone.getHeight(); x < zone.getRight(); x += 8.0f) {
+                    graphics.drawLine(x, zone.getBottom(), x + zone.getHeight(), zone.getY(), 1.0f);
+                }
+            }
+
+            if (edge >= 0.0f) {
+                const juce::Line<float> boundary(edge + 0.5f, zone.getY(), edge + 0.5f,
+                                                 zone.getBottom());
+                const float dashes[] = {4.0f, 3.0f};
+                juce::Path line;
+                line.addLineSegment(boundary, 1.0f);
+                juce::Path dashed;
+                juce::PathStrokeType(1.0f).createDashedStroke(dashed, line, dashes, 2);
+                graphics.setColour(stem_editor::theme::padZone.withAlpha(0.7f));
+                graphics.fillPath(dashed);
+            }
+        };
+
         if (selectionStart_ > before) {
-            const auto x0 = static_cast<float>(xForSample(before));
-            const auto x1 = static_cast<float>(xForSample(selectionStart_));
-            graphics.fillRect(x0, static_cast<float>(wave.getY()), x1 - x0,
-                              static_cast<float>(wave.getHeight()));
+            drawPad(static_cast<float>(xForSample(before)),
+                    static_cast<float>(xForSample(selectionStart_)),
+                    static_cast<float>(xForSample(before)));
         }
         if (after > selectionEnd_) {
-            const auto x0 = static_cast<float>(xForSample(selectionEnd_));
-            const auto x1 = static_cast<float>(xForSample(after));
-            graphics.fillRect(x0, static_cast<float>(wave.getY()), x1 - x0,
-                              static_cast<float>(wave.getHeight()));
+            drawPad(static_cast<float>(xForSample(selectionEnd_)),
+                    static_cast<float>(xForSample(after)),
+                    static_cast<float>(xForSample(after)));
         }
     }
 
@@ -432,7 +636,7 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
         return;
     }
 
-    graphics.setColour(stem_editor::theme::selection.withAlpha(0.16f));
+    graphics.setColour(stem_editor::theme::selection.withAlpha(0.22f));
     graphics.fillRect(x0, static_cast<float>(wave.getY()), x1 - x0,
                       static_cast<float>(wave.getHeight()));
 
@@ -442,21 +646,38 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
     graphics.fillRect(juce::Rectangle<float>(x1 - 0.5f, static_cast<float>(wave.getY()), 1.0f,
                                              static_cast<float>(wave.getHeight())));
 
-    // Edge handles: small caps at the top and bottom so they read as draggable.
-    graphics.setColour(stem_editor::theme::selection);
-    graphics.fillRect(x0 - 2.0f, static_cast<float>(wave.getY()), 4.0f, 8.0f);
-    graphics.fillRect(x0 - 2.0f, static_cast<float>(wave.getBottom() - 8), 4.0f, 8.0f);
-    graphics.fillRect(x1 - 2.0f, static_cast<float>(wave.getY()), 4.0f, 8.0f);
-    graphics.fillRect(x1 - 2.0f, static_cast<float>(wave.getBottom() - 8), 4.0f, 8.0f);
+    // Edge handles: flags that point into the selection, so a 6 px grab target stays visible.
+    const auto startColour = hoverEdge_ == 1 ? stem_editor::theme::selection.brighter(0.45f)
+                                             : stem_editor::theme::selection;
+    const auto endColour = hoverEdge_ == 2 ? stem_editor::theme::selection.brighter(0.45f)
+                                           : stem_editor::theme::selection;
+    const auto top = static_cast<float>(wave.getY());
+    const auto bottom = static_cast<float>(wave.getBottom());
 
-    if (x1 - x0 > 76.0f) {
-        const auto label = secondsLabel(selectionEnd_ - selectionStart_, mapping_.sampleRate());
-        juce::Rectangle<float> chip(x0 + 4.0f, static_cast<float>(wave.getY() + 4), 64.0f, 15.0f);
-        graphics.setColour(stem_editor::theme::background.withAlpha(0.75f));
+    graphics.setColour(startColour);
+    graphics.fillRect(x0, top, kHandleWidth, kHandleHeight);
+    graphics.fillRect(x0, bottom - kHandleHeight, kHandleWidth, kHandleHeight);
+
+    graphics.setColour(endColour);
+    graphics.fillRect(x1 - kHandleWidth, top, kHandleWidth, kHandleHeight);
+    graphics.fillRect(x1 - kHandleWidth, bottom - kHandleHeight, kHandleWidth, kHandleHeight);
+
+    if (x1 - x0 > 96.0f && mapping_.sampleRate() > 0.0) {
+        const auto startLabel =
+            clockLabel(static_cast<double>(selectionStart_) / mapping_.sampleRate(), true);
+        const auto label = startLabel + "  " +
+                           secondsLabel(selectionEnd_ - selectionStart_, mapping_.sampleRate());
+
+        const auto font = juce::Font(juce::FontOptions(10.5f));
+        const auto chipWidth =
+            std::min(x1 - x0 - 14.0f, juce::GlyphArrangement::getStringWidth(font, label) + 12.0f);
+        const juce::Rectangle<float> chip(x0 + kHandleWidth + 1.0f, top + 4.0f, chipWidth, 15.0f);
+
+        graphics.setColour(stem_editor::theme::background.withAlpha(0.78f));
         graphics.fillRoundedRectangle(chip, 3.0f);
         graphics.setColour(stem_editor::theme::text);
-        graphics.setFont(juce::FontOptions(10.5f));
-        graphics.drawText(label, chip, juce::Justification::centred, false);
+        graphics.setFont(font);
+        graphics.drawText(label, chip, juce::Justification::centred, true);
     }
 
     if (loopEnabled_) {
@@ -477,7 +698,7 @@ void WaveformView::drawPlayhead(juce::Graphics& graphics) const {
         return;
     }
 
-    graphics.setColour(stem_editor::theme::playhead.withAlpha(0.85f));
+    graphics.setColour(stem_editor::theme::playhead.withAlpha(0.9f));
     graphics.fillRect(juce::Rectangle<float>(x - 0.5f, static_cast<float>(area.getY()), 1.5f,
                                              static_cast<float>(area.getHeight())));
 }
@@ -522,10 +743,19 @@ void WaveformView::drawOverview(juce::Graphics& graphics) const {
                                               static_cast<float>(area.getY()),
                                               static_cast<float>(thumb.width),
                                               static_cast<float>(area.getHeight()));
-        graphics.setColour(stem_editor::theme::accent.withAlpha(0.18f));
-        graphics.fillRect(viewport);
-        graphics.setColour(stem_editor::theme::accent.withAlpha(0.8f));
-        graphics.drawRect(viewport, 1.0f);
+
+        // When the whole clip is in view the thumb fills the bar. A plain outline says the clip is
+        // fully visible and does not turn the strip into a second progress bar.
+        const bool wholeClipVisible = thumb.width >= static_cast<double>(area.getWidth()) - 0.5;
+        if (wholeClipVisible) {
+            graphics.setColour(stem_editor::theme::accent.withAlpha(0.55f));
+            graphics.drawRect(viewport, 1.0f);
+        } else {
+            graphics.setColour(stem_editor::theme::accent.withAlpha(0.18f));
+            graphics.fillRect(viewport);
+            graphics.setColour(stem_editor::theme::accent.withAlpha(0.8f));
+            graphics.drawRect(viewport, 1.0f);
+        }
     }
 }
 
@@ -668,6 +898,13 @@ void WaveformView::mouseMove(const juce::MouseEvent& event) {
     updateCursor(event.getPosition());
 }
 
+void WaveformView::mouseExit(const juce::MouseEvent&) {
+    if (hoverEdge_ != 0) {
+        hoverEdge_ = 0;
+        repaint();
+    }
+}
+
 void WaveformView::updateCursor(juce::Point<int> position) {
     if (overviewArea().contains(position)) {
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -682,6 +919,15 @@ void WaveformView::updateCursor(juce::Point<int> position) {
     const auto hit = hitTestSelection(xForSample(selectionStart_), xForSample(selectionEnd_),
                                       static_cast<double>(position.getX()),
                                       static_cast<double>(kHandleTolerance));
+
+    const auto edge = !selectionVisible() ? 0
+                       : hit == SelectionHit::StartHandle ? 1
+                       : hit == SelectionHit::EndHandle   ? 2
+                                                          : 0;
+    if (edge != hoverEdge_) {
+        hoverEdge_ = edge;
+        repaint();
+    }
 
     setMouseCursor(hit == SelectionHit::StartHandle || hit == SelectionHit::EndHandle
                        ? juce::MouseCursor::LeftRightResizeCursor

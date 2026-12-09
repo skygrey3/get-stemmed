@@ -13,9 +13,18 @@ using namespace stem_editor;
 
 namespace {
 
-constexpr int kToolbarHeight = 48;
-constexpr int kHintHeight = 20;
+constexpr int kToolbarHeight = 40;
+constexpr int kStatusHeight = 22;
 constexpr int kGutterWidth = 196;
+constexpr int kLaneNameRow = 20;
+constexpr int kStripButtonRow = 20;
+constexpr int kStripButtonWidth = 22;
+constexpr int kStripExportWidth = 30;
+constexpr int kStripDragWidth = 52;
+constexpr int kStripGainTextBox = 40;
+
+constexpr const char* kShortcutHint =
+    "Space play/stop   Mouse Wheel zoom   Shift+drag pan   Double click fit";
 
 bool isSupportedExtension(const juce::String& extension) {
     const auto ext = extension.toLowerCase();
@@ -25,6 +34,28 @@ bool isSupportedExtension(const juce::String& extension) {
 bool stateBusy(StemEngine::State state) {
     return state == StemEngine::State::Loading || state == StemEngine::State::WarmingUp ||
            state == StemEngine::State::Separating || state == StemEngine::State::Exporting;
+}
+
+// The engine names a device, such as Vulkan0. The toolbar badge names the kind of backend.
+juce::String backendTag(const std::string& active) {
+    if (active.empty()) {
+        return {};
+    }
+
+    const auto lower = juce::String(active).toLowerCase();
+    if (lower.contains("vulkan")) {
+        return "Vulkan";
+    }
+    if (lower.contains("cuda")) {
+        return "CUDA";
+    }
+    if (lower.contains("metal")) {
+        return "Metal";
+    }
+    if (lower.contains("cpu")) {
+        return "CPU";
+    }
+    return juce::String(active);
 }
 
 } // namespace
@@ -60,23 +91,33 @@ StemEditorAudioProcessorEditor::StemEditorAudioProcessorEditor(StemEditorAudioPr
     };
     addAndMakeVisible(modelBox_);
 
+    modelBox_.setTooltip("Separation model.");
+
     addAndMakeVisible(separateButton_);
+    separateButton_.setColour(juce::TextButton::buttonColourId, theme::accentDim);
+    separateButton_.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    separateButton_.setTooltip("Separate the selected region, or cancel the current job.");
     separateButton_.onClick = [this] { onSeparateClicked(); };
 
     addAndMakeVisible(playButton_);
+    playButton_.setColour(juce::TextButton::buttonOnColourId, theme::accentDim);
+    playButton_.setTooltip("Play or stop the selection.");
     playButton_.onClick = [this] { onPlayStopClicked(); };
 
     addAndMakeVisible(stopButton_);
+    stopButton_.setTooltip("Stop playback.");
     stopButton_.onClick = [this] {
         processor_.stopPlayback();
         waveform_.setPlayheadSamples(processor_.transport().playheadSourceSamples());
     };
 
     loopButton_.setClickingTogglesState(true);
+    loopButton_.setTooltip("Repeat the selection.");
     loopButton_.onClick = [this] { onLoopClicked(); };
     addAndMakeVisible(loopButton_);
 
     dragSelectedHandle_.setText("Drag Selected (0)");
+    dragSelectedHandle_.setTextSize(12.0f);
     dragSelectedHandle_.setTooltip(
         "Drag the checked stems onto a DAW track list. Each checked stem becomes its own file.");
     dragSelectedHandle_.onDragStart = [this] { startDrag(-1); };
@@ -86,6 +127,7 @@ StemEditorAudioProcessorEditor::StemEditorAudioProcessorEditor(StemEditorAudioPr
     addAndMakeVisible(dragSelectedHandle_);
 
     addAndMakeVisible(saveSelectedButton_);
+    saveSelectedButton_.setTooltip("Save the checked stems to a folder.");
     saveSelectedButton_.onClick = [this] { onSaveSelectedClicked(); };
 
     // Export format: the choice parameter is the model, so it saves with the session and re-exports
@@ -100,7 +142,7 @@ StemEditorAudioProcessorEditor::StemEditorAudioProcessorEditor(StemEditorAudioPr
     };
     addAndMakeVisible(formatBox_);
 
-    statusLabel_.setText("Idle - load an audio file", juce::dontSendNotification);
+    statusLabel_.setText("Load an audio file.", juce::dontSendNotification);
     statusLabel_.setColour(juce::Label::textColourId, theme::dimText);
     statusLabel_.setFont(juce::FontOptions(12.0f));
     addAndMakeVisible(statusLabel_);
@@ -139,28 +181,32 @@ void StemEditorAudioProcessorEditor::installStrips() {
         const auto number = static_cast<int>(index) + 1;
         const auto prefix = "stem" + juce::String(number) + "_";
 
-        strip.name.setText("Stem " + juce::String(number), juce::dontSendNotification);
-        strip.name.setFont(juce::FontOptions(12.0f).withStyle("Bold"));
-        strip.name.setColour(juce::Label::textColourId, theme::stemColours[index % 4]);
-        addChildComponent(strip.name); // the lane gutter draws the name. This stays hidden.
-
+        // The name is painted in the lane gutter. There is no second label here.
         strip.gain.setSliderStyle(juce::Slider::LinearHorizontal);
-        strip.gain.setTextBoxStyle(juce::Slider::TextBoxRight, false, 46, 16);
+        strip.gain.setTextBoxStyle(juce::Slider::TextBoxRight, false, kStripGainTextBox, 16);
         strip.gain.setRange(0.0, 2.0, 0.001);
         strip.gain.setValue(1.0, juce::dontSendNotification);
+        strip.gain.setTooltip("Stem gain.");
         addAndMakeVisible(strip.gain);
 
         strip.mute.setButtonText("M");
         strip.mute.setClickingTogglesState(true);
         strip.mute.setColour(juce::TextButton::buttonOnColourId, theme::warn);
+        strip.mute.setTooltip("Mute this stem.");
+        strip.mute.setConnectedEdges(juce::Button::ConnectedOnRight);
         strip.solo.setButtonText("S");
         strip.solo.setClickingTogglesState(true);
         strip.solo.setColour(juce::TextButton::buttonOnColourId, theme::ok);
+        strip.solo.setTooltip("Solo this stem.");
+        strip.solo.setConnectedEdges(juce::Button::ConnectedOnLeft |
+                                     juce::Button::ConnectedOnRight);
 
         strip.exportToggle.setButtonText("EXP");
         strip.exportToggle.setClickingTogglesState(true);
-        strip.exportToggle.setColour(juce::TextButton::buttonOnColourId, theme::accent);
-        strip.exportToggle.setTooltip("Include this stem in drag/save exports");
+        strip.exportToggle.setColour(juce::TextButton::buttonOnColourId, theme::accentDim);
+        strip.exportToggle.setConnectedEdges(juce::Button::ConnectedOnLeft);
+        strip.exportToggle.setTooltip(
+            "Include this stem in Drag Selected and Save Selected exports.");
         strip.exportToggle.setToggleState(
             ((processor_.stemExportMask() >> index) & 1u) != 0u, juce::dontSendNotification);
         strip.exportToggle.onClick = [this] { refreshExportMask(); };
@@ -170,6 +216,8 @@ void StemEditorAudioProcessorEditor::installStrips() {
         addAndMakeVisible(strip.exportToggle);
 
         strip.drag = std::make_unique<StemDragHandle>();
+        strip.drag->setAccent(theme::stemColours[index % 4]);
+        strip.drag->setTooltip("Drag this stem onto a DAW track list.");
         strip.drag->onDragStart = [this, index] { startDrag(static_cast<int>(index)); };
         addAndMakeVisible(*strip.drag);
 
@@ -191,45 +239,67 @@ void StemEditorAudioProcessorEditor::paint(juce::Graphics& graphics) {
     graphics.setColour(theme::outline);
     graphics.drawHorizontalLine(kToolbarHeight - 1, 0.0f, static_cast<float>(getWidth()));
 
-    graphics.setColour(theme::dimText.withAlpha(0.8f));
+    // Group dividers: File and model, transport, export.
+    graphics.setColour(theme::outline.brighter(0.3f));
+    for (const auto x : dividerXs_) {
+        if (x > 0.0f) {
+            graphics.fillRect(x, static_cast<float>(toolbar.getY()) + 9.0f, 1.0f,
+                              static_cast<float>(kToolbarHeight) - 18.0f);
+        }
+    }
+
+    auto status = getLocalBounds().removeFromBottom(kStatusHeight);
+    graphics.setColour(theme::panel);
+    graphics.fillRect(status);
+    graphics.setColour(theme::outline);
+    graphics.drawHorizontalLine(status.getY(), 0.0f, static_cast<float>(getWidth()));
+
+    graphics.setColour(theme::dimText.withAlpha(0.75f));
     graphics.setFont(juce::FontOptions(10.5f));
-    graphics.drawText("Space: play/stop   wheel: zoom   shift+drag: pan   double-click: fit   "
-                      "EXP picks which stems DRAG / Save Selected hand to the DAW",
-                      getLocalBounds().removeFromBottom(kHintHeight).reduced(10, 0),
-                      juce::Justification::centredLeft, true);
+    graphics.drawFittedText(kShortcutHint,
+                            status.reduced(8, 0).removeFromRight(hintWidth_).withTrimmedRight(20),
+                            juce::Justification::centredRight, 1, 0.85f);
 }
 
 void StemEditorAudioProcessorEditor::resized() {
     auto area = getLocalBounds();
+    auto status = area.removeFromBottom(kStatusHeight);
     auto toolbar = area.removeFromTop(kToolbarHeight);
-    area.removeFromBottom(kHintHeight);
 
     waveform_.setBounds(area);
 
-    auto row = toolbar.reduced(8, 8);
-    loadButton_.setBounds(row.removeFromLeft(58));
-    row.removeFromLeft(4);
-    modelBox_.setBounds(row.removeFromLeft(104));
-    row.removeFromLeft(4);
-    separateButton_.setBounds(row.removeFromLeft(82));
-    row.removeFromLeft(6);
-    playButton_.setBounds(row.removeFromLeft(46));
-    row.removeFromLeft(3);
-    stopButton_.setBounds(row.removeFromLeft(46));
-    row.removeFromLeft(3);
-    loopButton_.setBounds(row.removeFromLeft(46));
-    row.removeFromLeft(6);
-    formatBox_.setBounds(row.removeFromLeft(104));
-    row.removeFromLeft(4);
-    dragSelectedHandle_.setBounds(row.removeFromLeft(110));
-    row.removeFromLeft(4);
-    saveSelectedButton_.setBounds(row.removeFromLeft(104));
+    auto row = toolbar.reduced(8, 7);
+    backendLabel_.setBounds(row.removeFromRight(64));
+    row.removeFromRight(10);
 
-    backendLabel_.setBounds(row.removeFromRight(62));
-    row.removeFromRight(6);
-    progressBar_.setBounds(row.removeFromRight(80));
-    row.removeFromRight(6);
-    statusLabel_.setBounds(row);
+    loadButton_.setBounds(row.removeFromLeft(58));
+    row.removeFromLeft(6);
+    modelBox_.setBounds(row.removeFromLeft(150));
+    row.removeFromLeft(6);
+    separateButton_.setBounds(row.removeFromLeft(84));
+
+    dividerXs_[0] = static_cast<float>(row.removeFromLeft(12).getCentreX());
+
+    playButton_.setBounds(row.removeFromLeft(40));
+    row.removeFromLeft(4);
+    stopButton_.setBounds(row.removeFromLeft(40));
+    row.removeFromLeft(4);
+    loopButton_.setBounds(row.removeFromLeft(40));
+
+    dividerXs_[1] = static_cast<float>(row.removeFromLeft(12).getCentreX());
+
+    formatBox_.setBounds(row.removeFromLeft(120));
+    row.removeFromLeft(6);
+    dragSelectedHandle_.setBounds(row.removeFromLeft(118));
+    row.removeFromLeft(6);
+    saveSelectedButton_.setBounds(row.removeFromLeft(112));
+
+    auto statusRow = status.reduced(8, 0);
+    hintWidth_ = std::min(560, std::max(280, statusRow.getWidth() - 300));
+    statusRow.removeFromRight(hintWidth_);
+    progressBar_.setBounds(statusRow.removeFromRight(124).withSizeKeepingCentre(120, 12));
+    statusRow.removeFromRight(8);
+    statusLabel_.setBounds(statusRow);
 
     waveform_.setGutterWidth(kGutterWidth);
     layoutStrips();
@@ -259,20 +329,25 @@ void StemEditorAudioProcessorEditor::layoutStrips() {
 
         auto control = waveform_.laneControlBounds(lane) +
                        juce::Point<int>(waveform_.getX(), waveform_.getY());
-        control.removeFromTop(24); // the view draws the lane name there
+        control.removeFromTop(kLaneNameRow); // the view draws the lane name there
 
-        auto controls = control.removeFromTop(std::min(24, std::max(18, control.getHeight())));
-        strip.mute.setBounds(controls.removeFromLeft(22));
-        controls.removeFromLeft(3);
-        strip.solo.setBounds(controls.removeFromLeft(22));
-        controls.removeFromLeft(3);
-        strip.exportToggle.setBounds(controls.removeFromLeft(30));
-        controls.removeFromLeft(4);
+        // Row two: the toggles on the left, the drag grip on the right.
+        auto toggles = control.removeFromTop(std::min(kStripButtonRow, control.getHeight()));
+        strip.mute.setBounds(toggles.removeFromLeft(kStripButtonWidth));
+        strip.solo.setBounds(toggles.removeFromLeft(kStripButtonWidth));
+        strip.exportToggle.setBounds(toggles.removeFromLeft(kStripExportWidth));
         if (strip.drag) {
-            strip.drag->setBounds(controls.removeFromRight(42));
-            controls.removeFromRight(4);
+            strip.drag->setBounds(toggles.removeFromRight(kStripDragWidth));
         }
-        strip.gain.setBounds(controls);
+
+        // Row three: a gain slider across the full width, with a readout when the lane is tall.
+        control.removeFromTop(2);
+        const bool wideReadout = control.getHeight() >= 24;
+        strip.gain.setTextBoxStyle(wideReadout ? juce::Slider::TextBoxRight
+                                               : juce::Slider::NoTextBox,
+                                   false, wideReadout ? kStripGainTextBox : 0, 16);
+        strip.gain.setBounds(control.withHeight(std::min(kStripButtonRow + 2,
+                                                         control.getHeight())));
     }
 }
 
@@ -545,15 +620,14 @@ juce::String StemEditorAudioProcessorEditor::statusText() const {
 
     switch (engine.state()) {
     case StemEngine::State::Loading:
-        return "Loading audio...";
+        return "Load audio...";
     case StemEngine::State::WarmingUp:
-        return "Warming up GPU...";
+        return "Warm up the GPU...";
     case StemEngine::State::Separating:
-        return "Separating " +
+        return "Separate " +
                juce::String(static_cast<int>(engine.progress() * 100.0f)) + "%";
     case StemEngine::State::Exporting:
-        return "Exporting " +
-               juce::String(static_cast<int>(engine.progress() * 100.0f)) + "%";
+        return "Export " + juce::String(static_cast<int>(engine.progress() * 100.0f)) + "%";
     case StemEngine::State::Error: {
         const auto error = engine.lastError();
         return error.empty() ? juce::String("Error") : "Error: " + juce::String(error);
@@ -561,11 +635,13 @@ juce::String StemEditorAudioProcessorEditor::statusText() const {
     case StemEngine::State::Idle:
     default:
         if (engine.sourceLength() <= 0) {
-            return "Idle - load an audio file";
+            return "Load an audio file.";
         }
-        return "Ready - " + juce::String(static_cast<int>(engine.stemNames().size())) +
-               " stem(s), " + juce::String(static_cast<int>(engine.exportedFiles().size())) +
-               " file(s)";
+        if (engine.stemNames().empty()) {
+            return "Audio loaded. Select a region, then click Separate.";
+        }
+        return juce::String(static_cast<int>(engine.stemNames().size())) + " stems, " +
+               juce::String(static_cast<int>(engine.exportedFiles().size())) + " files.";
     }
 }
 
@@ -632,13 +708,16 @@ void StemEditorAudioProcessorEditor::updateFromEngine() {
         shownStatus_ = status;
         statusLabel_.setText(status, juce::dontSendNotification);
         statusLabel_.setColour(juce::Label::textColourId, statusColour());
+        statusLabel_.setTooltip(status);
     }
 
-    const auto backend = engine.activeBackend().empty() ? juce::String("GPU")
-                                                        : juce::String(engine.activeBackend());
+    // The badge names a real backend, and stays quiet until the engine picks one.
+    const auto backend = backendTag(engine.activeBackend());
     if (backend != shownBackend_) {
         shownBackend_ = backend;
         backendLabel_.setText(backend, juce::dontSendNotification);
+        backendLabel_.setColour(juce::Label::textColourId,
+                                backend.isEmpty() ? theme::dimText : theme::accent);
     }
 
     const auto file = processor_.currentFile();
@@ -649,9 +728,18 @@ void StemEditorAudioProcessorEditor::updateFromEngine() {
 
     const auto state = engine.state();
     const bool busy = stateBusy(state);
+    const bool hasAudio = engine.sourceLength() > 0;
+
     separateButton_.setButtonText(busy ? "Cancel" : "Separate");
-    playButton_.setButtonText(transport.isPlaying() ? "Playing" : "Play");
+    separateButton_.setColour(juce::TextButton::buttonColourId,
+                              busy ? theme::error.withAlpha(0.55f) : theme::accentDim);
+    separateButton_.setEnabled(busy || hasAudio);
+
+    playButton_.setButtonText("Play");
+    playButton_.setToggleState(transport.isPlaying(), juce::dontSendNotification);
+    playButton_.setEnabled(hasAudio);
     stopButton_.setEnabled(transport.isPlaying());
+    loopButton_.setEnabled(hasAudio);
 
     const auto exportFiles = selectedExportFiles();
     dragSelectedHandle_.setText("Drag Selected (" +

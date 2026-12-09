@@ -16,6 +16,9 @@ inline const juce::Colour accentDim{0xff2f6f8f};
 inline const juce::Colour playhead{0xfff2f4f7};
 inline const juce::Colour selection{0xff4ea8d8};
 inline const juce::Colour padZone{0xffd8a24e};
+// The loaded clip is neutral, so the accent stays free for the selection and the controls.
+inline const juce::Colour mixWave{0xffa7b3c2};
+inline const juce::Colour gridLine{0xff262c34};
 inline const juce::Colour ok{0xff6cc79a};
 inline const juce::Colour warn{0xffe0a84e};
 inline const juce::Colour error{0xffe06c6c};
@@ -56,16 +59,19 @@ public:
         setColour(juce::PopupMenu::backgroundColourId, stem_editor::theme::panel);
         setColour(juce::Slider::thumbColourId, stem_editor::theme::accent);
         setColour(juce::Slider::trackColourId, stem_editor::theme::accentDim);
-        setColour(juce::Slider::backgroundColourId, stem_editor::theme::panelAlt);
+        setColour(juce::Slider::backgroundColourId, stem_editor::theme::outline);
         setColour(juce::Slider::textBoxTextColourId, stem_editor::theme::text);
         setColour(juce::Slider::textBoxBackgroundColourId, stem_editor::theme::panelAlt);
         setColour(juce::Slider::textBoxOutlineColourId, stem_editor::theme::outline);
         setColour(juce::Label::textColourId, stem_editor::theme::text);
-        setColour(juce::ProgressBar::backgroundColourId, stem_editor::theme::panelAlt);
+        setColour(juce::ProgressBar::backgroundColourId, stem_editor::theme::outline);
         setColour(juce::ProgressBar::foregroundColourId, stem_editor::theme::accent);
+        setColour(juce::TooltipWindow::backgroundColourId, stem_editor::theme::panelAlt);
+        setColour(juce::TooltipWindow::textColourId, stem_editor::theme::text);
+        setColour(juce::TooltipWindow::outlineColourId, stem_editor::theme::outline);
     }
 
     juce::Font getTextButtonFont(juce::TextButton&, int height) override {
-        return juce::Font(juce::FontOptions(std::min(14.0f, static_cast<float>(height) * 0.5f)));
+        return juce::Font(juce::FontOptions(std::min(13.0f, static_cast<float>(height) * 0.5f)));
     }
 };

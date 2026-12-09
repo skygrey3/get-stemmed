@@ -59,6 +59,7 @@ public:
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
     void mouseMove(const juce::MouseEvent& event) override;
+    void mouseExit(const juce::MouseEvent& event) override;
     void mouseDoubleClick(const juce::MouseEvent& event) override;
     void mouseWheelMove(const juce::MouseEvent& event,
                         const juce::MouseWheelDetails& wheel) override;
@@ -76,12 +77,15 @@ private:
 
     void bindPeaks(Lane& lane, const std::shared_ptr<const stem_editor::PeakCache>& peaks);
     void drawLane(juce::Graphics& graphics, int index, juce::Rectangle<int> bounds) const;
+    void drawRuler(juce::Graphics& graphics) const;
+    void drawGrid(juce::Graphics& graphics) const;
     void drawSelection(juce::Graphics& graphics) const;
     void drawPlayhead(juce::Graphics& graphics) const;
     void drawOverview(juce::Graphics& graphics) const;
     void dragOverviewTo(int x);
 
     [[nodiscard]] juce::Rectangle<int> laneArea() const;
+    [[nodiscard]] juce::Rectangle<int> rulerArea() const;
     [[nodiscard]] juce::Rectangle<int> waveArea() const;
     [[nodiscard]] juce::Rectangle<int> overviewArea() const;
     [[nodiscard]] std::int64_t sampleAtX(int x) const;
@@ -103,6 +107,7 @@ private:
     bool dropHighlight_ = false;
     double contextPadSeconds_ = 1.0;
     int gutter_ = 190;
+    int hoverEdge_ = 0; // 0 none, 1 start handle, 2 end handle
 
     DragMode drag_ = DragMode::None;
     std::int64_t anchorSample_ = 0;

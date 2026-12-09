@@ -35,31 +35,49 @@ public:
         repaint();
     }
 
+    // The grip takes the lane colour, so a strip reads as one row, not four buttons.
+    void setAccent(juce::Colour colour) {
+        if (colour == accent_) {
+            return;
+        }
+        accent_ = colour;
+        repaint();
+    }
+
+    void setTextSize(float size) {
+        if (juce::approximatelyEqual(size, textSize_)) {
+            return;
+        }
+        textSize_ = size;
+        repaint();
+    }
+
     void paint(juce::Graphics& graphics) override {
         const bool active = isEnabled();
         auto area = getLocalBounds().toFloat().reduced(1.0f);
 
-        graphics.setColour(armed_ || (hover_ && active)
-                               ? stem_editor::theme::accentDim
-                               : stem_editor::theme::panelAlt);
+        graphics.setColour(armed_ || (hover_ && active) ? stem_editor::theme::accentDim
+                                                        : stem_editor::theme::panelAlt);
         graphics.fillRoundedRectangle(area, 3.0f);
-        graphics.setColour(stem_editor::theme::outline);
+        graphics.setColour(active ? stem_editor::theme::outline
+                                  : stem_editor::theme::outline.withAlpha(0.6f));
         graphics.drawRoundedRectangle(area, 3.0f, 1.0f);
 
         // Grip dots on the left edge: the same shape a user grabs everywhere else in a DAW.
-        if (area.getWidth() > 60.0f) {
-            graphics.setColour(active ? stem_editor::theme::accent : stem_editor::theme::dimText);
+        const bool showGrip = area.getWidth() > 32.0f;
+        if (showGrip) {
+            graphics.setColour(active ? accent_ : accent_.withAlpha(0.35f));
             const auto centreY = area.getCentreY();
             for (int row = -1; row <= 1; ++row) {
                 graphics.fillEllipse(area.getX() + 5.0f, centreY + row * 3.0f - 1.0f, 2.0f, 2.0f);
             }
         }
 
-        graphics.setColour(active ? stem_editor::theme::dimText
-                                  : stem_editor::theme::dimText.withAlpha(0.5f));
-        graphics.setFont(juce::FontOptions(10.0f).withStyle("Bold"));
-        graphics.drawText(text_, getLocalBounds().withTrimmedLeft(area.getWidth() > 60.0f ? 12 : 0),
-                          juce::Justification::centred, false);
+        graphics.setColour(active ? stem_editor::theme::text
+                                  : stem_editor::theme::dimText.withAlpha(0.45f));
+        graphics.setFont(juce::FontOptions(textSize_).withStyle("Bold"));
+        graphics.drawText(text_, getLocalBounds().withTrimmedLeft(showGrip ? 12 : 0),
+                          juce::Justification::centred, true);
     }
 
     void mouseEnter(const juce::MouseEvent&) override {
@@ -91,6 +109,8 @@ public:
 
 private:
     juce::String text_{"DRAG"};
+    juce::Colour accent_{stem_editor::theme::accent};
+    float textSize_ = 11.0f;
     bool armed_ = false;
     bool hover_ = false;
 };
@@ -117,7 +137,6 @@ public:
 
 private:
     struct StemStrip {
-        juce::Label name;
         juce::Slider gain;
         juce::TextButton mute{"M"};
         juce::TextButton solo{"S"};
@@ -171,6 +190,11 @@ private:
     WaveformView waveform_;
     std::array<StemStrip, 4> strips_{};
     std::unique_ptr<juce::FileChooser> chooser_;
+    juce::TooltipWindow tooltipWindow_{this, 700};
+
+    // Painted between the toolbar groups. Zero means the group sits past the row.
+    std::array<float, 2> dividerXs_{0.0f, 0.0f};
+    int hintWidth_ = 420;
 
     // True while this editor runs an external drag. A drop that lands back on our own window must
     // not reload the song that is currently open.
