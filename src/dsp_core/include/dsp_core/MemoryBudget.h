@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 struct SystemMemory {
     std::int64_t totalBytes = 0;
@@ -29,4 +29,4 @@ struct SystemMemory {
 // "812 MB" or "1.7 GB". Whole megabytes below one gigabyte, one decimal above.
 [[nodiscard]] std::string formatBytes(std::int64_t bytes);
 
-} // namespace stem_editor
+} // namespace get_stemmed

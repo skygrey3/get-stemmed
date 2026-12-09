@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Offline sample-rate conversion (worker thread / tools only, never the audio thread).
 //
@@ -25,4 +25,4 @@ enum class ResampleQuality {
 bool resample(const AudioView& input, double targetRate, AudioBuffer& out,
               ResampleQuality quality = ResampleQuality::Good);
 
-} // namespace stem_editor
+} // namespace get_stemmed

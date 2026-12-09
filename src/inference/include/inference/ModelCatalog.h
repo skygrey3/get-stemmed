@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // One pinned model. The list itself is generated from cmake/StemModels.cmake, so the downloader and
 // the runtime can never disagree about a file name or a hash.
@@ -27,7 +27,7 @@ struct ModelEntry {
 [[nodiscard]] const std::vector<ModelEntry>& modelCatalog();
 [[nodiscard]] const ModelEntry* findModel(std::string_view id);
 
-// <workspace>/models/<file name>. It honours STEM_EDITOR_MODEL_DIR through getModelDirectory().
+// <workspace>/models/<file name>. It honours GET_STEMMED_MODEL_DIR through getModelDirectory().
 [[nodiscard]] std::filesystem::path modelPath(const ModelEntry& entry);
 
 // Lowercase hex SHA-256 of a file, or an empty string when it cannot be read.
@@ -44,4 +44,4 @@ bool isModelAvailable(const ModelEntry& entry, std::string& error);
 // Labels the models that a regional/whole-clip run can use, for --help output and error messages.
 [[nodiscard]] std::string modelIdList();
 
-} // namespace stem_editor
+} // namespace get_stemmed

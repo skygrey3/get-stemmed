@@ -64,46 +64,46 @@ private:
 } // namespace
 
 TEST_CASE("resolveEnvOrDefault prefers the environment variable", "[paths]") {
-    const ScopedEnv override_( "STEM_EDITOR_TEST_OVERRIDE_PATH", STEM_EDITOR_TEST_TEMP_DIR);
+    const ScopedEnv override_( "GET_STEMMED_TEST_OVERRIDE_PATH", GET_STEMMED_TEST_TEMP_DIR);
 
-    const auto resolved = stem_editor::resolveEnvOrDefault("STEM_EDITOR_TEST_OVERRIDE_PATH",
+    const auto resolved = get_stemmed::resolveEnvOrDefault("GET_STEMMED_TEST_OVERRIDE_PATH",
                                                            "/fallback/should/not/be/used");
-    CHECK(resolved == fs::path(STEM_EDITOR_TEST_TEMP_DIR));
+    CHECK(resolved == fs::path(GET_STEMMED_TEST_TEMP_DIR));
 }
 
 TEST_CASE("resolveEnvOrDefault falls back when the variable is missing or empty", "[paths]") {
-    CHECK(stem_editor::resolveEnvOrDefault("STEM_EDITOR_TEST_DEFINITELY_UNSET_VARIABLE",
+    CHECK(get_stemmed::resolveEnvOrDefault("GET_STEMMED_TEST_DEFINITELY_UNSET_VARIABLE",
                                            "/fallback/root") == fs::path("/fallback/root"));
 
-    const ScopedEnv empty("STEM_EDITOR_TEST_EMPTY_VARIABLE", "");
-    CHECK(stem_editor::resolveEnvOrDefault("STEM_EDITOR_TEST_EMPTY_VARIABLE", "/fallback/empty") ==
+    const ScopedEnv empty("GET_STEMMED_TEST_EMPTY_VARIABLE", "");
+    CHECK(get_stemmed::resolveEnvOrDefault("GET_STEMMED_TEST_EMPTY_VARIABLE", "/fallback/empty") ==
           fs::path("/fallback/empty"));
 }
 
 TEST_CASE("the model and temp resolvers honour the environment and create the directory",
           "[paths]") {
-    const fs::path scratch = fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "app_paths";
+    const fs::path scratch = fs::path(GET_STEMMED_TEST_TEMP_DIR) / "app_paths";
 
     {
-        const ScopedEnv models("STEM_EDITOR_MODEL_DIR", (scratch / "models").string().c_str());
-        const auto resolved = stem_editor::getModelDirectory();
+        const ScopedEnv models("GET_STEMMED_MODEL_DIR", (scratch / "models").string().c_str());
+        const auto resolved = get_stemmed::getModelDirectory();
         CHECK(resolved == scratch / "models");
         CHECK(fs::is_directory(resolved));
     }
 
     {
-        const ScopedEnv temp("STEM_EDITOR_TEMP_DIR", (scratch / "exports").string().c_str());
-        const auto resolved = stem_editor::getTempExportDirectory();
+        const ScopedEnv temp("GET_STEMMED_TEMP_DIR", (scratch / "exports").string().c_str());
+        const auto resolved = get_stemmed::getTempExportDirectory();
         CHECK(resolved == scratch / "exports");
         CHECK(fs::is_directory(resolved));
     }
 }
 
 TEST_CASE("the configured defaults live next to the repository, not on C:", "[paths]") {
-    const fs::path modelDefault(STEM_EDITOR_DEFAULT_MODEL_DIR);
-    const fs::path tempDefault(STEM_EDITOR_DEFAULT_TEMP_DIR);
+    const fs::path modelDefault(GET_STEMMED_DEFAULT_MODEL_DIR);
+    const fs::path tempDefault(GET_STEMMED_DEFAULT_TEMP_DIR);
 
     CHECK(modelDefault.filename() == "models");
-    CHECK(tempDefault.filename() == "StemEditor");
+    CHECK(tempDefault.filename() == "GetStemmed");
     CHECK(modelDefault.parent_path() == tempDefault.parent_path().parent_path());
 }

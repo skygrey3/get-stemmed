@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Resolves a runtime environment variable first, then falls back to the CMake-configured
 // default. Both the headless inference module and the JUCE plugin use this so model weights and
@@ -30,17 +30,17 @@ inline std::filesystem::path resolveEnvOrDefault(const char* envVar, const char*
 }
 
 inline std::filesystem::path getModelDirectory() {
-    auto dir = resolveEnvOrDefault("STEM_EDITOR_MODEL_DIR", STEM_EDITOR_DEFAULT_MODEL_DIR);
+    auto dir = resolveEnvOrDefault("GET_STEMMED_MODEL_DIR", GET_STEMMED_DEFAULT_MODEL_DIR);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     return dir;
 }
 
 inline std::filesystem::path getTempExportDirectory() {
-    auto dir = resolveEnvOrDefault("STEM_EDITOR_TEMP_DIR", STEM_EDITOR_DEFAULT_TEMP_DIR);
+    auto dir = resolveEnvOrDefault("GET_STEMMED_TEMP_DIR", GET_STEMMED_DEFAULT_TEMP_DIR);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     return dir;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

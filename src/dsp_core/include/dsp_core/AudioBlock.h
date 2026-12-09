@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Non-owning, planar view of audio: channel `c` starts at `channels[c]` and holds `numSamples`
 // floats. Constructed from an AudioBuffer or from anything that keeps its pointers alive.
@@ -55,4 +55,4 @@ private:
     double sampleRate_ = 0.0;
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

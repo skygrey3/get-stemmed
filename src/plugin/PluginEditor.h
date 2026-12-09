@@ -3,7 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include "StemEditorTheme.h"
+#include "GetStemmedTheme.h"
 #include "WaveformView.h"
 
 #include <array>
@@ -11,7 +11,7 @@
 #include <memory>
 #include <vector>
 
-class StemEditorAudioProcessor;
+class GetStemmedAudioProcessor;
 
 // A drag grip that starts one OS drag per gesture, and only after the pointer moves 5 pixels. A plain
 // click fires onClick instead, so a user that taps the handle gets a hint and loses nothing.
@@ -56,11 +56,11 @@ public:
         const bool active = isEnabled();
         auto area = getLocalBounds().toFloat().reduced(1.0f);
 
-        graphics.setColour(armed_ || (hover_ && active) ? stem_editor::theme::accentDim
-                                                        : stem_editor::theme::panelAlt);
+        graphics.setColour(armed_ || (hover_ && active) ? get_stemmed::theme::accentDim
+                                                        : get_stemmed::theme::panelAlt);
         graphics.fillRoundedRectangle(area, 3.0f);
-        graphics.setColour(active ? stem_editor::theme::outline
-                                  : stem_editor::theme::outline.withAlpha(0.6f));
+        graphics.setColour(active ? get_stemmed::theme::outline
+                                  : get_stemmed::theme::outline.withAlpha(0.6f));
         graphics.drawRoundedRectangle(area, 3.0f, 1.0f);
 
         // Grip dots on the left edge: the same shape a user grabs everywhere else in a DAW.
@@ -73,8 +73,8 @@ public:
             }
         }
 
-        graphics.setColour(active ? stem_editor::theme::text
-                                  : stem_editor::theme::dimText.withAlpha(0.45f));
+        graphics.setColour(active ? get_stemmed::theme::text
+                                  : get_stemmed::theme::dimText.withAlpha(0.45f));
         graphics.setFont(juce::FontOptions(textSize_).withStyle("Bold"));
         graphics.drawText(text_, getLocalBounds().withTrimmedLeft(showGrip ? 12 : 0),
                           juce::Justification::centred, true);
@@ -109,20 +109,20 @@ public:
 
 private:
     juce::String text_{"DRAG"};
-    juce::Colour accent_{stem_editor::theme::accent};
+    juce::Colour accent_{get_stemmed::theme::accent};
     float textSize_ = 11.0f;
     bool armed_ = false;
     bool hover_ = false;
 };
 
 // Edison-style editor: toolbar, stacked waveform lanes, per-stem mixer strips and drag-out handles.
-class StemEditorAudioProcessorEditor final : public juce::AudioProcessorEditor,
+class GetStemmedAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                              public juce::DragAndDropContainer,
                                              public juce::FileDragAndDropTarget,
                                              private juce::Timer {
 public:
-    explicit StemEditorAudioProcessorEditor(StemEditorAudioProcessor& processor);
-    ~StemEditorAudioProcessorEditor() override;
+    explicit GetStemmedAudioProcessorEditor(GetStemmedAudioProcessor& processor);
+    ~GetStemmedAudioProcessorEditor() override;
 
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -168,8 +168,8 @@ private:
     [[nodiscard]] juce::String statusText() const;
     [[nodiscard]] juce::Colour statusColour() const;
 
-    StemEditorAudioProcessor& processor_;
-    StemEditorLookAndFeel lookAndFeel_;
+    GetStemmedAudioProcessor& processor_;
+    GetStemmedLookAndFeel lookAndFeel_;
 
     juce::TextButton loadButton_{"Load"};
     juce::TextButton separateButton_{"Separate"};
@@ -203,19 +203,19 @@ private:
     juce::int64 hintUntilMs_ = 0;
 
     std::uint64_t shownRevision_ = 0;
-    std::shared_ptr<const stem_editor::AudioBuffer> shownMix_;
-    std::vector<std::shared_ptr<const stem_editor::AudioBuffer>> shownStems_;
+    std::shared_ptr<const get_stemmed::AudioBuffer> shownMix_;
+    std::vector<std::shared_ptr<const get_stemmed::AudioBuffer>> shownStems_;
     juce::String shownStatus_;
     juce::String shownFile_;
     juce::String shownBackend_;
 
 #if !defined(NDEBUG)
-    // Debug-only UI smoke hook: with STEM_EDITOR_AUTOPLAY=1 the transport starts by itself once a
+    // Debug-only UI smoke hook: with GET_STEMMED_AUTOPLAY=1 the transport starts by itself once a
     // clip is loaded, so an automated screenshot pass can verify the playhead and the transport
     // without synthesising clicks. Release builds are inert.
     bool autoplayDone_ = false;
     int autoplayTicks_ = 0;
 #endif
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StemEditorAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GetStemmedAudioProcessorEditor)
 };

@@ -8,7 +8,7 @@
 #include <dlfcn.h>
 #endif
 
-namespace stem_editor {
+namespace get_stemmed {
 
 DynamicLibrary::~DynamicLibrary() {
     close();
@@ -98,4 +98,4 @@ void* DynamicLibrary::symbol(const char* name) const noexcept {
 #endif
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

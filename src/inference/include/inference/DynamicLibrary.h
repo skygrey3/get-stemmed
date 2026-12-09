@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <string>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // RAII wrapper around a runtime-loaded shared library.
 //
@@ -11,7 +11,7 @@ namespace stem_editor {
 //     LoadLibraryExW(path, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)
 // so its sibling ggml backends resolve from the library's own folder while nothing is taken from the
 // host's PATH or, worse, from another plugin's already-loaded DLL of the same name. The runtime
-// therefore never has to sit beside StemEditor.vst3.
+// therefore never has to sit beside GetStemmed.vst3.
 class DynamicLibrary {
 public:
     DynamicLibrary() = default;
@@ -38,4 +38,4 @@ private:
     std::filesystem::path path_;
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

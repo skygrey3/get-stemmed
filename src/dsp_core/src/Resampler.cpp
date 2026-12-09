@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -180,4 +180,4 @@ bool resample(const AudioView& input, double targetRate, AudioBuffer& out,
     return true;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

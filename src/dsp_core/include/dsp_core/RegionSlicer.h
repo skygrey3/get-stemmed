@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Half-open sample range: covers [start, end).
 struct SelectionRange {
@@ -57,4 +57,4 @@ struct RegionPlan {
 void spliceWithCrossfade(AudioBuffer& target, const AudioBuffer& spliceAudio, const RegionPlan& plan,
                          FadeCurve curve);
 
-} // namespace stem_editor
+} // namespace get_stemmed

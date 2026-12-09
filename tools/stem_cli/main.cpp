@@ -126,7 +126,7 @@ bool parseOptions(int argc, char** argv, Options& options, std::string& error) {
     return true;
 }
 
-std::string describeBackend(const stem_editor::StemsCppSeparator& separator) {
+std::string describeBackend(const get_stemmed::StemsCppSeparator& separator) {
     return separator.isGpuBackend() ? separator.backendName() + " (GPU)"
                                     : separator.backendName() + " (CPU)";
 }
@@ -149,10 +149,10 @@ int main(int argc, char** argv) {
     }
 
     if (options.listModels) {
-        for (const auto& entry : stem_editor::modelCatalog()) {
+        for (const auto& entry : get_stemmed::modelCatalog()) {
             std::string availability;
             std::string modelError;
-            availability = stem_editor::isModelAvailable(entry, modelError) ? "installed" : "missing";
+            availability = get_stemmed::isModelAvailable(entry, modelError) ? "installed" : "missing";
             std::printf("%-24s %-40s %-9s %s\n", entry.id.c_str(), entry.fileName.c_str(),
                         availability.c_str(), entry.license.c_str());
         }
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    using namespace stem_editor;
+    using namespace get_stemmed;
     using Clock = std::chrono::steady_clock;
 
     AudioBuffer audio;

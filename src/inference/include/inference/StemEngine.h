@@ -22,7 +22,7 @@
 #include <string_view>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // The JUCE-free half of the background worker: one serialized job queue (decode, model warm-up,
 // regional separation, re-render at the host rate) that the plugin drives from a juce::Thread.
@@ -50,7 +50,7 @@ public:
         DecodeFn decode;
         SeparatorFactory createSeparator;
         std::filesystem::path exportRoot;
-        std::string sessionLabel = "StemEditor";
+        std::string sessionLabel = "GetStemmed";
         std::string defaultModelId;
         ExportFormat exportFormat = ExportFormat::Wav24;
         EncodeFn encode; // optional: FLAC/OGG need the plugin's JUCE encoder
@@ -239,4 +239,4 @@ private:
     StemExporter exporter_;
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

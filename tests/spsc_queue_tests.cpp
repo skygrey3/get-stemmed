@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <thread>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 
 TEST_CASE("SpscQueue keeps FIFO order, reports full, and wraps", "[dsp][spsc]") {
     SpscQueue<int, 8> queue;

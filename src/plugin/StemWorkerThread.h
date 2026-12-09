@@ -8,11 +8,11 @@
 // cancellation flags, so the same code is exercised by the headless tests.
 class StemWorkerThread final : public juce::Thread {
 public:
-    explicit StemWorkerThread(stem_editor::StemEngine& engine) noexcept;
+    explicit StemWorkerThread(get_stemmed::StemEngine& engine) noexcept;
     ~StemWorkerThread() override;
 
     void run() override;
 
 private:
-    stem_editor::StemEngine& engine_;
+    get_stemmed::StemEngine& engine_;
 };

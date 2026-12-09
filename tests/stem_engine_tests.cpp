@@ -17,14 +17,14 @@
 #include <thread>
 #include <vector>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 
 namespace {
 
 fs::path testRoot(const std::string& name) {
-    const auto root = fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "engine" / name;
+    const auto root = fs::path(GET_STEMMED_TEST_TEMP_DIR) / "engine" / name;
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);
@@ -353,14 +353,14 @@ TEST_CASE("StemEngine reports a failed decode and keeps the old document", "[inf
 
 TEST_CASE("StemExporter cleans up only sessions old enough to be abandoned", "[inference][engine]") {
     const auto root = testRoot("cleanup");
-    fs::create_directories(root / "session-20200101-120000-StemEditor-1-1");
-    fs::create_directories(root / "session-20990101-120000-StemEditor-1-2");
+    fs::create_directories(root / "session-20200101-120000-GetStemmed-1-1");
+    fs::create_directories(root / "session-20990101-120000-GetStemmed-1-2");
     fs::create_directories(root / "not-a-session");
 
     const auto removed = StemExporter::cleanupStaleSessions(root, 24h);
     CHECK(removed == 1);
-    CHECK_FALSE(fs::exists(root / "session-20200101-120000-StemEditor-1-1"));
-    CHECK(fs::exists(root / "session-20990101-120000-StemEditor-1-2"));
+    CHECK_FALSE(fs::exists(root / "session-20200101-120000-GetStemmed-1-1"));
+    CHECK(fs::exists(root / "session-20990101-120000-GetStemmed-1-2"));
     CHECK(fs::exists(root / "not-a-session"));
 }
 
@@ -370,7 +370,7 @@ TEST_CASE("StemExporter sanitises labels and writes 24-bit slices", "[inference]
     CHECK(StemExporter::sanitizeLabel("  spaced  ") == "spaced");
 
     const auto root = testRoot("exporter");
-    StemExporter exporter(root, "StemEditor");
+    StemExporter exporter(root, "GetStemmed");
 
     std::string error;
     REQUIRE(exporter.beginSession("my clip", error));
@@ -395,7 +395,7 @@ TEST_CASE("StemExporter sanitises labels and writes 24-bit slices", "[inference]
 
 TEST_CASE("a dragged stem keeps its session alive past the cleanup age", "[inference][engine]") {
     const auto root = testRoot("keep");
-    const auto session = root / "session-20200101-120000-StemEditor-9-9";
+    const auto session = root / "session-20200101-120000-GetStemmed-9-9";
     std::filesystem::create_directories(session);
     const auto file = session / "clip_vocals_0-1000ms.wav";
     {
@@ -419,7 +419,7 @@ TEST_CASE("a dragged stem keeps its session alive past the cleanup age", "[infer
 
 TEST_CASE("StemExporter names the slice with its millisecond range", "[inference][engine]") {
     const auto root = testRoot("names");
-    StemExporter exporter(root, "StemEditor");
+    StemExporter exporter(root, "GetStemmed");
 
     std::string error;
     REQUIRE(exporter.beginSession("clip", error));
@@ -434,7 +434,7 @@ TEST_CASE("StemExporter names the slice with its millisecond range", "[inference
 }
 
 TEST_CASE("the self-drop filter rejects files from the active session", "[inference][export]") {
-    const auto root = fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "self-drop";
+    const auto root = fs::path(GET_STEMMED_TEST_TEMP_DIR) / "self-drop";
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);

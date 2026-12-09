@@ -1,7 +1,7 @@
 #include "StemWorkerThread.h"
 
-StemWorkerThread::StemWorkerThread(stem_editor::StemEngine& engine) noexcept
-    : juce::Thread("StemEditor worker"), engine_(engine) {}
+StemWorkerThread::StemWorkerThread(get_stemmed::StemEngine& engine) noexcept
+    : juce::Thread("GetStemmed worker"), engine_(engine) {}
 
 StemWorkerThread::~StemWorkerThread() {
     // The owner calls stopThread() first. This is only a belt-and-braces wait, never a kill.

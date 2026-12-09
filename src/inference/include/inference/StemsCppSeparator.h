@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 enum class StemsDevice {
     Auto, // the best GPU. It falls back to the CPU.
@@ -17,19 +17,19 @@ enum class StemsDevice {
 };
 
 // The dev workspace default from CMake: <workspace>/tools/stems-runtime. The environment variable
-// STEM_EDITOR_STEMS_RUNTIME_DIR overrides it.
+// GET_STEMMED_STEMS_RUNTIME_DIR overrides it.
 [[nodiscard]] std::filesystem::path defaultStemsRuntimeDirectory();
 
-// Resolution order: STEM_EDITOR_STEMS_RUNTIME_DIR, then an installed runtime registered under
-// HKCU\Software\StemEditorDev\StemEditor "RuntimeDir" (used only when stems.dll is actually there),
+// Resolution order: GET_STEMMED_STEMS_RUNTIME_DIR, then an installed runtime registered under
+// HKCU\\Software\\GetStemmed "RuntimeDir" (used only when stems.dll is actually there),
 // then the CMake default. `error`, when given, explains a miss. The DLLs are never expected beside
-// StemEditor.vst3.
+// the plugin.
 [[nodiscard]] std::filesystem::path resolveStemsRuntimeDirectory(std::string* error = nullptr);
 
 // Loads a stems.cpp GGUF through the runtime's C ABI (libstems_v1.h).
 //
 // The runtime is a normal DLL in its own folder: stems.dll and its stems-ggml*.dll backends are
-// opened with a DLL_LOAD_DIR search, so they never have to sit beside StemEditor.vst3 and cannot
+// opened with a DLL_LOAD_DIR search, so they never have to sit beside GetStemmed.vst3 and cannot
 // collide with another plugin's ggml build. The library resamples to 44.1 kHz internally and back to
 // the input rate, so a stem always has the input's length and sample rate.
 class StemsCppSeparator final : public IStemSeparator {
@@ -72,4 +72,4 @@ private:
 std::unique_ptr<StemsCppSeparator> openModel(const std::string& modelId, StemsDevice device,
                                              std::string& error);
 
-} // namespace stem_editor
+} // namespace get_stemmed

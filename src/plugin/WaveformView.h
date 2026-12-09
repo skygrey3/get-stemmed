@@ -19,15 +19,15 @@ class WaveformView final : public juce::Component {
 public:
     struct LaneData {
         juce::String name;
-        std::shared_ptr<const stem_editor::AudioBuffer> buffer;
-        std::shared_ptr<const stem_editor::PeakCache> peaks;
+        std::shared_ptr<const get_stemmed::AudioBuffer> buffer;
+        std::shared_ptr<const get_stemmed::PeakCache> peaks;
     };
 
     WaveformView();
     ~WaveformView() override = default;
 
-    void setDocument(std::shared_ptr<const stem_editor::AudioBuffer> mix,
-                     std::shared_ptr<const stem_editor::PeakCache> peaks, const juce::String& name);
+    void setDocument(std::shared_ptr<const get_stemmed::AudioBuffer> mix,
+                     std::shared_ptr<const get_stemmed::PeakCache> peaks, const juce::String& name);
     void setStems(std::vector<LaneData> stems);
     void clear();
 
@@ -46,8 +46,8 @@ public:
     [[nodiscard]] juce::Rectangle<int> laneBounds(int lane) const;
     [[nodiscard]] juce::Rectangle<int> laneControlBounds(int lane) const;
 
-    [[nodiscard]] stem_editor::TimelineMapping& mapping() noexcept { return mapping_; }
-    [[nodiscard]] const stem_editor::TimelineMapping& mapping() const noexcept { return mapping_; }
+    [[nodiscard]] get_stemmed::TimelineMapping& mapping() noexcept { return mapping_; }
+    [[nodiscard]] const get_stemmed::TimelineMapping& mapping() const noexcept { return mapping_; }
 
     std::function<void(std::int64_t, std::int64_t)> onSelectionChanged;
     std::function<void(std::int64_t)> onSeek;
@@ -69,13 +69,13 @@ private:
 
     struct Lane {
         juce::String name;
-        std::shared_ptr<const stem_editor::AudioBuffer> buffer;
-        std::shared_ptr<const stem_editor::PeakCache> peaks;
+        std::shared_ptr<const get_stemmed::AudioBuffer> buffer;
+        std::shared_ptr<const get_stemmed::PeakCache> peaks;
         bool isStem = false;
         juce::Colour colour;
     };
 
-    void bindPeaks(Lane& lane, const std::shared_ptr<const stem_editor::PeakCache>& peaks);
+    void bindPeaks(Lane& lane, const std::shared_ptr<const get_stemmed::PeakCache>& peaks);
     void drawLane(juce::Graphics& graphics, int index, juce::Rectangle<int> bounds) const;
     void drawRuler(juce::Graphics& graphics) const;
     void drawGrid(juce::Graphics& graphics) const;
@@ -98,7 +98,7 @@ private:
 
     std::vector<Lane> lanes_;
     std::vector<juce::Rectangle<int>> laneRects_;
-    stem_editor::TimelineMapping mapping_;
+    get_stemmed::TimelineMapping mapping_;
 
     std::int64_t selectionStart_ = 0;
     std::int64_t selectionEnd_ = 0;

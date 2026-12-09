@@ -13,7 +13,7 @@
 #include <unistd.h>
 #endif
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 constexpr auto kMaxBytes = std::numeric_limits<std::int64_t>::max();
@@ -96,4 +96,4 @@ std::string formatBytes(std::int64_t bytes) {
     return text;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

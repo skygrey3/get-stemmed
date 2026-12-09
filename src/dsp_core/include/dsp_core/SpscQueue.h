@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <type_traits>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Single-producer / single-consumer ring buffer for hand-off between a hard real-time thread and a
 // background thread.
@@ -64,4 +64,4 @@ private:
     std::atomic<std::size_t> tail_{0}; // next read index
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

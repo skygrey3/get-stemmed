@@ -22,7 +22,7 @@
 #include <unistd.h>
 #endif
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 constexpr const char* kSessionPrefix = "session-";
@@ -349,4 +349,4 @@ bool StemExporter::exportSlice(const AudioView& source, SelectionRange range,
     return true;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

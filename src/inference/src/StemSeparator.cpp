@@ -5,7 +5,7 @@
 #include <string>
 #include <utility>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 bool StemResult::isValid() const noexcept {
     if (names.size() != stems.size() || stems.empty()) {
@@ -182,4 +182,4 @@ bool RegionalSeparator::separateRegionStems(const AudioView& source, SelectionRa
     return true;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

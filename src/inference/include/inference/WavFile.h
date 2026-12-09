@@ -6,7 +6,7 @@
 #include <filesystem>
 #include <string>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 struct WavFormat {
     int sampleRate = 0;
@@ -36,4 +36,4 @@ bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, std
 bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, WavSampleFormat format,
                   std::string& error);
 
-} // namespace stem_editor
+} // namespace get_stemmed

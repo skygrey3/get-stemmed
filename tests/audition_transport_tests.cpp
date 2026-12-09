@@ -12,7 +12,7 @@
 #include <memory>
 #include <vector>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 
 namespace {
 

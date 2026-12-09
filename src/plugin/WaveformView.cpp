@@ -1,11 +1,11 @@
 #include "WaveformView.h"
 
-#include "StemEditorTheme.h"
+#include "GetStemmedTheme.h"
 
 #include <algorithm>
 #include <cmath>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 
 namespace {
 
@@ -77,7 +77,7 @@ void WaveformView::setDocument(std::shared_ptr<const AudioBuffer> mix,
     auto& lane = lanes_.front();
     lane.name = name.isNotEmpty() ? name : juce::String("no file");
     lane.isStem = false;
-    lane.colour = stem_editor::theme::mixWave;
+    lane.colour = get_stemmed::theme::mixWave;
 
     if (lane.buffer != mix || lane.peaks != peaks) {
         lane.buffer = std::move(mix);
@@ -107,7 +107,7 @@ void WaveformView::setStems(std::vector<LaneData> stems) {
         auto& lane = lanes_[i + 1];
         lane.isStem = true;
         lane.name = stems[i].name;
-        lane.colour = stem_editor::theme::stemColours[i % 4];
+        lane.colour = get_stemmed::theme::stemColours[i % 4];
         if (lane.buffer != stems[i].buffer || lane.peaks != stems[i].peaks) {
             lane.buffer = std::move(stems[i].buffer);
             bindPeaks(lane, stems[i].peaks);
@@ -284,19 +284,19 @@ void WaveformView::notifySelection() {
 }
 
 void WaveformView::paint(juce::Graphics& graphics) {
-    graphics.fillAll(stem_editor::theme::background);
+    graphics.fillAll(get_stemmed::theme::background);
     drawRuler(graphics);
 
     if (lanes_.empty()) {
         auto box = getLocalBounds().withTrimmedTop(kRulerHeight).reduced(40);
         const auto titleArea = box.withSizeKeepingCentre(box.getWidth(), 22).translated(0, -12);
 
-        graphics.setColour(stem_editor::theme::text);
+        graphics.setColour(get_stemmed::theme::text);
         graphics.setFont(juce::FontOptions(15.0f));
         graphics.drawFittedText("Drop an audio file here, or click Load", titleArea,
                                 juce::Justification::centred, 1);
 
-        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.7f));
+        graphics.setColour(get_stemmed::theme::dimText.withAlpha(0.7f));
         graphics.setFont(juce::FontOptions(12.0f));
         graphics.drawText("WAV, FLAC, AIFF, MP3", titleArea.translated(0, 26),
                           juce::Justification::centred, false);
@@ -320,7 +320,7 @@ void WaveformView::paint(juce::Graphics& graphics) {
 
     if (dropHighlight_) {
         auto area = laneArea().toFloat().reduced(3.0f);
-        graphics.setColour(stem_editor::theme::accent.withAlpha(0.12f));
+        graphics.setColour(get_stemmed::theme::accent.withAlpha(0.12f));
         graphics.fillRoundedRectangle(area, 6.0f);
 
         const float dashes[] = {6.0f, 4.0f};
@@ -328,10 +328,10 @@ void WaveformView::paint(juce::Graphics& graphics) {
         dashed.addRoundedRectangle(area, 6.0f);
         juce::Path stroked;
         juce::PathStrokeType(1.5f).createDashedStroke(stroked, dashed, dashes, 2);
-        graphics.setColour(stem_editor::theme::accent);
+        graphics.setColour(get_stemmed::theme::accent);
         graphics.strokePath(stroked, juce::PathStrokeType(1.5f));
 
-        graphics.setColour(stem_editor::theme::text);
+        graphics.setColour(get_stemmed::theme::text);
         graphics.setFont(juce::FontOptions(16.0f));
         graphics.drawText("Drop the audio file to load it", area.toNearestInt(),
                           juce::Justification::centred, false);
@@ -345,11 +345,11 @@ void WaveformView::drawRuler(juce::Graphics& graphics) const {
         return;
     }
 
-    graphics.setColour(stem_editor::theme::panel);
+    graphics.setColour(get_stemmed::theme::panel);
     graphics.fillRect(bar);
-    graphics.setColour(stem_editor::theme::gutter);
+    graphics.setColour(get_stemmed::theme::gutter);
     graphics.fillRect(bar.withWidth(gutter_));
-    graphics.setColour(stem_editor::theme::outline);
+    graphics.setColour(get_stemmed::theme::outline);
     graphics.drawHorizontalLine(bar.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
     graphics.fillRect(gutter_ - 1, bar.getY(), 1, bar.getHeight());
 
@@ -372,7 +372,7 @@ void WaveformView::drawRuler(juce::Graphics& graphics) const {
             continue;
         }
 
-        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.6f));
+        graphics.setColour(get_stemmed::theme::dimText.withAlpha(0.6f));
         graphics.fillRect(x, static_cast<float>(area.getBottom() - 4), 1.0f, 3.0f);
 
         // A label that would spill past the right edge stays off, so nothing is cut in half.
@@ -380,7 +380,7 @@ void WaveformView::drawRuler(juce::Graphics& graphics) const {
             continue;
         }
 
-        graphics.setColour(stem_editor::theme::dimText);
+        graphics.setColour(get_stemmed::theme::dimText);
         graphics.drawText(clockLabel(t, showMillis),
                           juce::Rectangle<int>(static_cast<int>(x) + 3, area.getY(), 80,
                                                kRulerHeight - 3),
@@ -394,7 +394,7 @@ void WaveformView::drawRuler(juce::Graphics& graphics) const {
             juce::Path head;
             const auto bottom = static_cast<float>(area.getBottom() - 1);
             head.addTriangle(x - 4.0f, bottom - 6.0f, x + 4.0f, bottom - 6.0f, x, bottom);
-            graphics.setColour(stem_editor::theme::playhead);
+            graphics.setColour(get_stemmed::theme::playhead);
             graphics.fillPath(head);
         }
     }
@@ -411,7 +411,7 @@ void WaveformView::drawGrid(juce::Graphics& graphics) const {
     const auto start = mapping_.viewStartSamples() / rate;
     const auto end = mapping_.viewEndSamples() / rate;
 
-    graphics.setColour(stem_editor::theme::gridLine);
+    graphics.setColour(get_stemmed::theme::gridLine);
 
     for (auto t = std::ceil(start / step) * step; t <= end + 1e-9; t += step) {
         const auto x = static_cast<float>(xForSample(static_cast<std::int64_t>(t * rate)));
@@ -430,16 +430,16 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
 
     const auto& lane = lanes_[static_cast<std::size_t>(index)];
 
-    graphics.setColour(index % 2 == 0 ? stem_editor::theme::panel : stem_editor::theme::panelAlt);
+    graphics.setColour(index % 2 == 0 ? get_stemmed::theme::panel : get_stemmed::theme::panelAlt);
     graphics.fillRect(bounds);
-    graphics.setColour(stem_editor::theme::gutter);
+    graphics.setColour(get_stemmed::theme::gutter);
     graphics.fillRect(bounds.withWidth(gutter_));
 
     // A track colour bar, the same way a DAW marks a track. The strip controls sit under the name.
-    graphics.setColour(index == 0 ? stem_editor::theme::dimText : lane.colour);
+    graphics.setColour(index == 0 ? get_stemmed::theme::dimText : lane.colour);
     graphics.fillRect(bounds.getX(), bounds.getY(), 3, bounds.getHeight());
 
-    graphics.setColour(stem_editor::theme::text);
+    graphics.setColour(get_stemmed::theme::text);
     graphics.setFont(juce::FontOptions(12.0f).withStyle("Bold"));
     graphics.drawText(lane.name, bounds.getX() + 10, bounds.getY() + 4,
                       std::max(10, gutter_ - 18), 16, juce::Justification::centredLeft, true);
@@ -451,14 +451,14 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
                           juce::String(lane.buffer->numChannels()) + " ch   " +
                           clockLabel(seconds, false);
 
-        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.85f));
+        graphics.setColour(get_stemmed::theme::dimText.withAlpha(0.85f));
         graphics.setFont(juce::FontOptions(10.0f));
         graphics.drawText(info, bounds.getX() + 10, bounds.getY() + 20, std::max(10, gutter_ - 18),
                           12, juce::Justification::centredLeft, true);
     }
 
     // A divider under each lane, so two lanes never read as one band.
-    graphics.setColour(stem_editor::theme::outline);
+    graphics.setColour(get_stemmed::theme::outline);
     graphics.drawHorizontalLine(bounds.getBottom() - 1, static_cast<float>(bounds.getX()),
                                 static_cast<float>(bounds.getRight()));
     graphics.fillRect(gutter_ - 1, bounds.getY(), 1, bounds.getHeight());
@@ -466,10 +466,10 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
     auto wave = waveArea().withY(bounds.getY()).withHeight(bounds.getHeight());
 
     if (lane.buffer == nullptr) {
-        graphics.setColour(stem_editor::theme::outline);
+        graphics.setColour(get_stemmed::theme::outline);
         graphics.drawHorizontalLine(wave.getCentreY(), static_cast<float>(wave.getX()),
                                     static_cast<float>(wave.getRight()));
-        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.45f));
+        graphics.setColour(get_stemmed::theme::dimText.withAlpha(0.45f));
         graphics.setFont(juce::FontOptions(11.0f));
         graphics.drawText(lane.isStem ? "not separated yet" : "no audio",
                           wave.withTrimmedRight(12), juce::Justification::centredRight, false);
@@ -477,10 +477,10 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
     }
 
     if (lane.peaks == nullptr || lane.peaks->isEmpty()) {
-        graphics.setColour(stem_editor::theme::outline);
+        graphics.setColour(get_stemmed::theme::outline);
         graphics.drawHorizontalLine(wave.getCentreY(), static_cast<float>(wave.getX()),
                                     static_cast<float>(wave.getRight()));
-        graphics.setColour(stem_editor::theme::dimText.withAlpha(0.45f));
+        graphics.setColour(get_stemmed::theme::dimText.withAlpha(0.45f));
         graphics.setFont(juce::FontOptions(11.0f));
         graphics.drawText("waveform not ready", wave.withTrimmedRight(12),
                           juce::Justification::centredRight, false);
@@ -500,7 +500,7 @@ void WaveformView::drawLane(juce::Graphics& graphics, int index, juce::Rectangle
     graphics.reduceClipRegion(wave);
 
     // One zero line per channel. It also stands in for silence once the envelope skips a quiet bucket.
-    graphics.setColour(stem_editor::theme::outline);
+    graphics.setColour(get_stemmed::theme::outline);
     for (int c = 0; c < channels; ++c) {
         graphics.drawHorizontalLine(blockTop + c * subHeight + subHeight / 2,
                                     static_cast<float>(wave.getX()),
@@ -589,13 +589,13 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
                 return;
             }
 
-            graphics.setColour(stem_editor::theme::padZone.withAlpha(0.04f));
+            graphics.setColour(get_stemmed::theme::padZone.withAlpha(0.04f));
             graphics.fillRect(zone);
 
             {
                 juce::Graphics::ScopedSaveState saved(graphics);
                 graphics.reduceClipRegion(zone.toNearestInt());
-                graphics.setColour(stem_editor::theme::padZone.withAlpha(0.12f));
+                graphics.setColour(get_stemmed::theme::padZone.withAlpha(0.12f));
                 for (auto x = zone.getX() - zone.getHeight(); x < zone.getRight(); x += 8.0f) {
                     graphics.drawLine(x, zone.getBottom(), x + zone.getHeight(), zone.getY(), 1.0f);
                 }
@@ -609,7 +609,7 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
                 line.addLineSegment(boundary, 1.0f);
                 juce::Path dashed;
                 juce::PathStrokeType(1.0f).createDashedStroke(dashed, line, dashes, 2);
-                graphics.setColour(stem_editor::theme::padZone.withAlpha(0.7f));
+                graphics.setColour(get_stemmed::theme::padZone.withAlpha(0.7f));
                 graphics.fillPath(dashed);
             }
         };
@@ -636,21 +636,21 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
         return;
     }
 
-    graphics.setColour(stem_editor::theme::selection.withAlpha(0.22f));
+    graphics.setColour(get_stemmed::theme::selection.withAlpha(0.22f));
     graphics.fillRect(x0, static_cast<float>(wave.getY()), x1 - x0,
                       static_cast<float>(wave.getHeight()));
 
-    graphics.setColour(stem_editor::theme::selection.withAlpha(0.9f));
+    graphics.setColour(get_stemmed::theme::selection.withAlpha(0.9f));
     graphics.fillRect(juce::Rectangle<float>(x0 - 0.5f, static_cast<float>(wave.getY()), 1.0f,
                                              static_cast<float>(wave.getHeight())));
     graphics.fillRect(juce::Rectangle<float>(x1 - 0.5f, static_cast<float>(wave.getY()), 1.0f,
                                              static_cast<float>(wave.getHeight())));
 
     // Edge handles: flags that point into the selection, so a 6 px grab target stays visible.
-    const auto startColour = hoverEdge_ == 1 ? stem_editor::theme::selection.brighter(0.45f)
-                                             : stem_editor::theme::selection;
-    const auto endColour = hoverEdge_ == 2 ? stem_editor::theme::selection.brighter(0.45f)
-                                           : stem_editor::theme::selection;
+    const auto startColour = hoverEdge_ == 1 ? get_stemmed::theme::selection.brighter(0.45f)
+                                             : get_stemmed::theme::selection;
+    const auto endColour = hoverEdge_ == 2 ? get_stemmed::theme::selection.brighter(0.45f)
+                                           : get_stemmed::theme::selection;
     const auto top = static_cast<float>(wave.getY());
     const auto bottom = static_cast<float>(wave.getBottom());
 
@@ -673,15 +673,15 @@ void WaveformView::drawSelection(juce::Graphics& graphics) const {
             std::min(x1 - x0 - 14.0f, juce::GlyphArrangement::getStringWidth(font, label) + 12.0f);
         const juce::Rectangle<float> chip(x0 + kHandleWidth + 1.0f, top + 4.0f, chipWidth, 15.0f);
 
-        graphics.setColour(stem_editor::theme::background.withAlpha(0.78f));
+        graphics.setColour(get_stemmed::theme::background.withAlpha(0.78f));
         graphics.fillRoundedRectangle(chip, 3.0f);
-        graphics.setColour(stem_editor::theme::text);
+        graphics.setColour(get_stemmed::theme::text);
         graphics.setFont(font);
         graphics.drawText(label, chip, juce::Justification::centred, true);
     }
 
     if (loopEnabled_) {
-        graphics.setColour(stem_editor::theme::ok.withAlpha(0.5f));
+        graphics.setColour(get_stemmed::theme::ok.withAlpha(0.5f));
         graphics.drawRect(x0, static_cast<float>(wave.getY()), x1 - x0,
                           static_cast<float>(wave.getHeight()), 1.0f);
     }
@@ -698,7 +698,7 @@ void WaveformView::drawPlayhead(juce::Graphics& graphics) const {
         return;
     }
 
-    graphics.setColour(stem_editor::theme::playhead.withAlpha(0.9f));
+    graphics.setColour(get_stemmed::theme::playhead.withAlpha(0.9f));
     graphics.fillRect(juce::Rectangle<float>(x - 0.5f, static_cast<float>(area.getY()), 1.5f,
                                              static_cast<float>(area.getHeight())));
 }
@@ -709,7 +709,7 @@ void WaveformView::drawOverview(juce::Graphics& graphics) const {
         return;
     }
 
-    graphics.setColour(stem_editor::theme::panelAlt);
+    graphics.setColour(get_stemmed::theme::panelAlt);
     graphics.fillRoundedRectangle(area.toFloat(), 3.0f);
 
     if (!lanes_.empty()) {
@@ -720,7 +720,7 @@ void WaveformView::drawOverview(juce::Graphics& graphics) const {
             const auto half = static_cast<float>(area.getHeight()) * 0.42f;
             const auto total = static_cast<double>(mapping_.totalSamples());
 
-            graphics.setColour(stem_editor::theme::dimText.withAlpha(0.65f));
+            graphics.setColour(get_stemmed::theme::dimText.withAlpha(0.65f));
             for (int x = 0; x < area.getWidth(); ++x) {
                 const auto s0 = static_cast<std::int64_t>(total * x / area.getWidth());
                 const auto s1 = static_cast<std::int64_t>(total * (x + 1) / area.getWidth());
@@ -748,12 +748,12 @@ void WaveformView::drawOverview(juce::Graphics& graphics) const {
         // fully visible and does not turn the strip into a second progress bar.
         const bool wholeClipVisible = thumb.width >= static_cast<double>(area.getWidth()) - 0.5;
         if (wholeClipVisible) {
-            graphics.setColour(stem_editor::theme::accent.withAlpha(0.55f));
+            graphics.setColour(get_stemmed::theme::accent.withAlpha(0.55f));
             graphics.drawRect(viewport, 1.0f);
         } else {
-            graphics.setColour(stem_editor::theme::accent.withAlpha(0.18f));
+            graphics.setColour(get_stemmed::theme::accent.withAlpha(0.18f));
             graphics.fillRect(viewport);
-            graphics.setColour(stem_editor::theme::accent.withAlpha(0.8f));
+            graphics.setColour(get_stemmed::theme::accent.withAlpha(0.8f));
             graphics.drawRect(viewport, 1.0f);
         }
     }

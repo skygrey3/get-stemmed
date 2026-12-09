@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 struct PeakRange {
     float min = 0.0f;
@@ -66,4 +66,4 @@ private:
     double sampleRate_ = 0.0;
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

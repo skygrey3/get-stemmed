@@ -12,7 +12,7 @@
 #include <limits>
 #include <string>
 
-namespace stem_editor::plugin {
+namespace get_stemmed::plugin {
 
 // Decodes any file a juce::AudioFormatManager understands into a planar buffer at its own rate.
 //
@@ -49,8 +49,8 @@ inline bool decodeAudioFile(juce::AudioFormatReader& reader, AudioBuffer& out, s
 
     const auto overBudget = [&](std::int64_t frames) {
         error = "the clip needs about " +
-                stem_editor::formatBytes(stem_editor::audioBufferBytes(frames, channels)) +
-                ", and " + stem_editor::formatBytes(availableBytes) + " is free";
+                get_stemmed::formatBytes(get_stemmed::audioBufferBytes(frames, channels)) +
+                ", and " + get_stemmed::formatBytes(availableBytes) + " is free";
         return false;
     };
 
@@ -192,4 +192,4 @@ inline bool decodeAudioFile(juce::AudioFormatReader& reader, AudioBuffer& out, s
     return true;
 }
 
-} // namespace stem_editor::plugin
+} // namespace get_stemmed::plugin

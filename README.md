@@ -1,5 +1,5 @@
-StemEditor
-==========
+Get Stemmed
+===========
 
 An open-source VST audio plugin for regional stem separation. It uses C++20 and JUCE. Highlight a
 range on the timeline, separate only that range with a local neural model, audition the stems, then
@@ -42,7 +42,7 @@ Build & test
 
 ASan instruments the headless DSP and inference targets only. The plugin is off in `win-asan` because
 a non-ASan DAW host cannot load an ASan-instrumented VST3. The `[model]` tests are off there too
-(`STEM_EDITOR_ENABLE_MODEL_TESTS=OFF`).
+(`GET_STEMMED_ENABLE_MODEL_TESTS=OFF`).
 
 Headless inference
 ------------------
@@ -60,11 +60,11 @@ fails before any code loads it. Configure fetches the runtime automatically.
 | HTDemucs (Meta, MIT) | `htdemucs` | drums, bass, other, vocals | 100 MiB |
 | Mel-Band RoFormer "kim" (MIT) | `mel_band_roformer_kim` | vocals, instrumental | 435 MiB |
 
-The plugin never copies the DLL beside `StemEditor.vst3`. `StemsCppSeparator` opens it with
+The plugin never copies the DLL beside `Get Stemmed.vst3`. `StemsCppSeparator` opens it with
 `LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)`. This call
 makes `stems.dll` load its sibling `stems-ggml*.dll` backends from its own folder. The plugin also
 cannot pick up another plugin's ggml build from the host process.
-`STEM_EDITOR_STEMS_RUNTIME_DIR` and `STEM_EDITOR_MODEL_DIR` override both locations.
+`GET_STEMMED_STEMS_RUNTIME_DIR` and `GET_STEMMED_MODEL_DIR` override both locations.
 
 Regional separation on the command line:
 
@@ -79,7 +79,7 @@ reports the backend it got.
 
 Validation
 ----------
-    scripts\vsdev.cmd pluginval --strictness-level 5 --validate ..\vst3_staging\StemEditor.vst3
+    scripts\vsdev.cmd pluginval --strictness-level 5 --validate ..\vst3_staging\Get Stemmed.vst3
 
 Licence
 -------

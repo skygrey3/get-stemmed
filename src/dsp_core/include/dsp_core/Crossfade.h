@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // EqualPower: sin/cos quarter-period takes, so g_in^2 + g_out^2 == 1 (constant power when the two
 // signals are uncorrelated). This is the default splice curve.
@@ -22,4 +22,4 @@ enum class FadeCurve { EqualPower, ConstantGain };
 // half a step inside the window (no hard 1-sample jump at the splice edge).
 void buildFadeTable(FadeCurve curve, std::int64_t length, float* inGains, float* outGains) noexcept;
 
-} // namespace stem_editor
+} // namespace get_stemmed

@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Analysis helpers for the DSP verification invariants (NaN/Inf, level, DC, clicks).
 
@@ -98,4 +98,4 @@ inline std::int64_t sanitizeNonFinite(AudioBuffer& audio) noexcept {
     return delta;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

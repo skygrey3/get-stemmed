@@ -8,11 +8,11 @@
 #include <cstdint>
 #include <vector>
 
-using stem_editor::FadeCurve;
-using stem_editor::fadeGainIn;
-using stem_editor::fadeGainOut;
-using stem_editor::fadeLengthFor;
-using stem_editor::buildFadeTable;
+using get_stemmed::FadeCurve;
+using get_stemmed::fadeGainIn;
+using get_stemmed::fadeGainOut;
+using get_stemmed::fadeLengthFor;
+using get_stemmed::buildFadeTable;
 
 TEST_CASE("fadeLengthFor is 20 ms rounded at the common rates", "[crossfade]") {
     CHECK(fadeLengthFor(44100.0, 0.02) == 882);

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 AudioBuffer::AudioBuffer(int numChannels, std::int64_t numSamples, double sampleRate) {
     resize(numChannels, numSamples, sampleRate);
@@ -38,4 +38,4 @@ AudioView AudioBuffer::view() const {
     return view;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

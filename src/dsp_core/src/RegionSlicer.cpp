@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 bool RegionPlan::isValid() const noexcept {
     return totalSamples > 0 && selection.start >= 0 && selection.end >= selection.start &&
@@ -121,4 +121,4 @@ void spliceWithCrossfade(AudioBuffer& target, const AudioBuffer& spliceAudio, co
     }
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

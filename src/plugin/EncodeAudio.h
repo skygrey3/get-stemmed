@@ -12,7 +12,7 @@
 #include <memory>
 #include <string>
 
-namespace stem_editor::plugin {
+namespace get_stemmed::plugin {
 
 // Writes one stem view in the chosen format. WAV uses the dr_wav writer, which the round-trip tests
 // cover. FLAC and Ogg go to JUCE, so inference/ never has to link JUCE.
@@ -91,4 +91,4 @@ inline bool encodeAudioFile(const std::filesystem::path& path, const AudioView& 
     return true;
 }
 
-} // namespace stem_editor::plugin
+} // namespace get_stemmed::plugin

@@ -5,7 +5,7 @@
 #include <fstream>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 constexpr std::array<std::uint32_t, 64> kK = {
@@ -167,4 +167,4 @@ std::string sha256FileHex(const std::filesystem::path& path) {
     return stream.bad() ? std::string{} : hasher.finishHex();
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

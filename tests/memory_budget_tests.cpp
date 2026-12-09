@@ -13,7 +13,7 @@
 #include <memory>
 #include <string>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 namespace fs = std::filesystem;
 
 namespace {
@@ -62,7 +62,7 @@ struct Harness {
     std::shared_ptr<AudioBuffer> clip;
 
     Harness(const std::string& name, std::int64_t availableBytes, double seconds = 2.0) {
-        const auto root = fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "memory" / name;
+        const auto root = fs::path(GET_STEMMED_TEST_TEMP_DIR) / "memory" / name;
         std::error_code ec;
         fs::remove_all(root, ec);
         fs::create_directories(root, ec);

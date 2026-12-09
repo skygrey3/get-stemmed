@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -60,4 +60,4 @@ void buildFadeTable(FadeCurve curve, std::int64_t length, float* inGains, float*
     }
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

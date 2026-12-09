@@ -11,7 +11,7 @@
 #include <limits>
 #include <random>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 
 namespace {
 

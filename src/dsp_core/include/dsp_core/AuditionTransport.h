@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <mutex>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 enum class TransportCommandType : std::uint8_t {
     Play,
@@ -142,4 +142,4 @@ private:
     std::atomic<std::uint64_t> publishedRevision_{0};
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

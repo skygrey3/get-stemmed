@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <string>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 namespace fs = std::filesystem;
 
 namespace {
@@ -48,7 +48,7 @@ double snrDb(const AudioView& reference, const AudioView& estimate) {
 }
 
 fs::path tempFile(const std::string& name) {
-    const auto dir = fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "wav-formats";
+    const auto dir = fs::path(GET_STEMMED_TEST_TEMP_DIR) / "wav-formats";
     std::error_code ec;
     fs::create_directories(dir, ec);
     return dir / name;

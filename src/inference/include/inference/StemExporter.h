@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // What a stem is written as. dr_wav writes WAV in this module. FLAC and Ogg need an encoder, and the
 // plugin injects one (JUCE). That keeps this module free of JUCE.
@@ -92,4 +92,4 @@ private:
     std::vector<std::filesystem::path> exported_;
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

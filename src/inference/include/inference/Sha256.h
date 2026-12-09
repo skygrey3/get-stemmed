@@ -6,7 +6,7 @@
 #include <filesystem>
 #include <string>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Minimal SHA-256 (FIPS 180-4), dependency free so the model pins can be verified on every platform
 // without pulling in OpenSSL or a Windows-only crypto API.
@@ -33,4 +33,4 @@ private:
 // Lowercase hex SHA-256 of a whole file. Empty when the file cannot be read.
 [[nodiscard]] std::string sha256FileHex(const std::filesystem::path& path);
 
-} // namespace stem_editor
+} // namespace get_stemmed

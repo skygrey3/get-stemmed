@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <memory>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Publishes immutable snapshots from a background thread to the audio thread without locks, without
 // heap traffic on the audio thread, and without ever destroying a snapshot on the audio thread.
@@ -117,4 +117,4 @@ private:
     SpscQueue<Snapshot*, kRetireCapacity> retire_{};
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

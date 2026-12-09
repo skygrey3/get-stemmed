@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // One immutable version of what the transport may play. The audio thread resolves channel pointers
 // from these buffers once per block. It never copies them and never frees them. The owning
@@ -30,4 +30,4 @@ struct PlaybackSnapshot {
     }
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

@@ -20,14 +20,14 @@
 //
 // Real-time rules (see AGENTS.md): processBlock allocates nothing, locks nothing, touches no files,
 // runs no inference, and never destroys a retired buffer.
-class StemEditorAudioProcessor final : public juce::AudioProcessor,
+class GetStemmedAudioProcessor final : public juce::AudioProcessor,
                                        private juce::AudioProcessorValueTreeState::Listener,
                                        private juce::AsyncUpdater {
 public:
     static constexpr int kMaxStems = 4;
 
-    StemEditorAudioProcessor();
-    ~StemEditorAudioProcessor() override;
+    GetStemmedAudioProcessor();
+    ~GetStemmedAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -37,7 +37,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "StemEditor"; }
+    const juce::String getName() const override { return "GetStemmed"; }
 
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
@@ -57,18 +57,18 @@ public:
     juce::AudioProcessorValueTreeState& parameters() noexcept { return parameters_; }
 
     void loadFileAsync(const juce::File& file);
-    void separateSelection(stem_editor::SelectionRange range);
+    void separateSelection(get_stemmed::SelectionRange range);
     void playSelection(bool loop);
     void stopPlayback();
-    void setLoop(bool enabled, stem_editor::SelectionRange range);
+    void setLoop(bool enabled, get_stemmed::SelectionRange range);
 
-    [[nodiscard]] stem_editor::StemEngine& engine() noexcept { return *engine_; }
-    [[nodiscard]] stem_editor::AuditionTransport& transport() noexcept { return transport_; }
+    [[nodiscard]] get_stemmed::StemEngine& engine() noexcept { return *engine_; }
+    [[nodiscard]] get_stemmed::AuditionTransport& transport() noexcept { return transport_; }
     [[nodiscard]] juce::String currentFile() const;
     [[nodiscard]] juce::String currentModelId() const;
     void setCurrentModelId(const juce::String& modelId);
-    [[nodiscard]] stem_editor::SelectionRange selection() const noexcept;
-    void setSelection(stem_editor::SelectionRange range) noexcept;
+    [[nodiscard]] get_stemmed::SelectionRange selection() const noexcept;
+    void setSelection(get_stemmed::SelectionRange range) noexcept;
     [[nodiscard]] bool loopEnabled() const noexcept { return loopEnabled_.load(); }
 
     // ---- export (message thread) -------------------------------------------------------------
@@ -94,7 +94,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static juce::String parameterId(int stemIndex, const char* suffix);
 
-    stem_editor::StemEngine::Options makeEngineOptions();
+    get_stemmed::StemEngine::Options makeEngineOptions();
 
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     // Host automation calls parameterChanged on the audio thread, so the export format is handed to
@@ -105,13 +105,13 @@ private:
 
     // Declared before the engine and the transport: both hold a reference/pointer into it, and it
     // must outlive them.
-    stem_editor::SnapshotExchange<stem_editor::PlaybackSnapshot> exchange_;
+    get_stemmed::SnapshotExchange<get_stemmed::PlaybackSnapshot> exchange_;
 
     juce::AudioFormatManager formats_;
-    stem_editor::StemMixControls mixControls_;
-    stem_editor::AuditionTransport transport_;
+    get_stemmed::StemMixControls mixControls_;
+    get_stemmed::AuditionTransport transport_;
 
-    std::unique_ptr<stem_editor::StemEngine> engine_;
+    std::unique_ptr<get_stemmed::StemEngine> engine_;
     std::unique_ptr<StemWorkerThread> worker_;
 
     mutable juce::CriticalSection stateLock_;
@@ -125,5 +125,5 @@ private:
     std::atomic<bool> exportWatchAttached_{false};
     std::atomic<int> pendingExportFormat_{-1};
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StemEditorAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GetStemmedAudioProcessor)
 };

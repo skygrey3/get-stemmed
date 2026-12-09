@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 std::size_t bucketsFor(std::int64_t totalSamples, int samplesPerBucket) {
@@ -182,4 +182,4 @@ PeakRange PeakCache::range(int channel, std::int64_t startSample, std::int64_t e
     return result;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

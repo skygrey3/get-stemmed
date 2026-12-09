@@ -24,12 +24,12 @@
 #include <windows.h>
 #endif
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 #if defined(_WIN32)
 constexpr const char* kLibraryName = "stems.dll";
-constexpr const wchar_t* kRuntimeRegistryKey = L"Software\\StemEditorDev\\StemEditor";
+constexpr const wchar_t* kRuntimeRegistryKey = L"Software\\GetStemmed";
 constexpr const wchar_t* kRuntimeRegistryValue = L"RuntimeDir";
 #elif defined(__APPLE__)
 constexpr const char* kLibraryName = "libstems.dylib";
@@ -77,8 +77,8 @@ std::filesystem::path installedRuntimeDirectory() {
 }
 
 std::filesystem::path compileTimeRuntimeDirectory() {
-#if defined(STEM_EDITOR_DEFAULT_STEMS_RUNTIME_DIR)
-    return std::filesystem::path(STEM_EDITOR_DEFAULT_STEMS_RUNTIME_DIR);
+#if defined(GET_STEMMED_DEFAULT_STEMS_RUNTIME_DIR)
+    return std::filesystem::path(GET_STEMMED_DEFAULT_STEMS_RUNTIME_DIR);
 #else
     return {};
 #endif
@@ -93,7 +93,7 @@ std::filesystem::path defaultStemsRuntimeDirectory() {
 std::filesystem::path resolveStemsRuntimeDirectory(std::string* error) {
     // 1. Explicit override (scripts, tests, a portable install).
     const auto fromEnv =
-        resolveEnvOrDefault("STEM_EDITOR_STEMS_RUNTIME_DIR", "");
+        resolveEnvOrDefault("GET_STEMMED_STEMS_RUNTIME_DIR", "");
     std::error_code ec;
     if (!fromEnv.empty() && std::filesystem::exists(fromEnv / kLibraryName, ec)) {
         return fromEnv;
@@ -102,7 +102,7 @@ std::filesystem::path resolveStemsRuntimeDirectory(std::string* error) {
         // A set-but-empty override must not silently fall through to another runtime: the user asked
         // for that directory. Fall through only because the DLL is missing, and say so.
         if (error != nullptr) {
-            *error = "STEM_EDITOR_STEMS_RUNTIME_DIR=" + fromEnv.string() +
+            *error = "GET_STEMMED_STEMS_RUNTIME_DIR=" + fromEnv.string() +
                      " does not contain " + kLibraryName;
         }
         return fromEnv;
@@ -119,7 +119,7 @@ std::filesystem::path resolveStemsRuntimeDirectory(std::string* error) {
     const auto compileTime = compileTimeRuntimeDirectory();
     if (error != nullptr && (compileTime.empty() || !std::filesystem::exists(compileTime / kLibraryName, ec))) {
         *error = "no stems runtime found (run: scripts\\fetch_runtime.cmd, or set "
-                 "STEM_EDITOR_STEMS_RUNTIME_DIR)";
+                 "GET_STEMMED_STEMS_RUNTIME_DIR)";
     }
     return compileTime;
 }
@@ -209,7 +209,7 @@ bool StemsCppSeparator::load(std::string& error) {
 
     if (!impl_->library.open(libraryPath, error)) {
         error = "stems runtime: " + error +
-                " (run: scripts\\fetch_runtime.cmd, or set STEM_EDITOR_STEMS_RUNTIME_DIR)";
+                " (run: scripts\\fetch_runtime.cmd, or set GET_STEMMED_STEMS_RUNTIME_DIR)";
         impl_->lastError = error;
         return false;
     }
@@ -500,4 +500,4 @@ std::unique_ptr<StemsCppSeparator> openModel(const std::string& modelId, StemsDe
     return separator;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

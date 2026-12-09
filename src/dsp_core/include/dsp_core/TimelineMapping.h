@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Pixel <-> sample mapping for a zoomable, pannable waveform view. Pure math with no JUCE, so the
 // headless tests pin down the behaviour the editor relies on: zooming keeps the sample under the
@@ -83,4 +83,4 @@ enum class SelectionHit {
 [[nodiscard]] SelectionHit hitTestSelection(double startX, double endX, double x,
                                             double tolerance) noexcept;
 
-} // namespace stem_editor
+} // namespace get_stemmed

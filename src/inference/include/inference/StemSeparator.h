@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 using ProgressCallback = std::function<void(float fraction)>;
 using CancelCallback = std::function<bool()>;
@@ -109,4 +109,4 @@ private:
     std::uint32_t lastSeed_ = 0;
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

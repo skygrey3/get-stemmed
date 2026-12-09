@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 
 namespace {
 
@@ -60,7 +60,7 @@ juce::String backendTag(const std::string& active) {
 
 } // namespace
 
-StemEditorAudioProcessorEditor::StemEditorAudioProcessorEditor(StemEditorAudioProcessor& processor)
+GetStemmedAudioProcessorEditor::GetStemmedAudioProcessorEditor(GetStemmedAudioProcessor& processor)
     : juce::AudioProcessorEditor(&processor), processor_(processor) {
     setLookAndFeel(&lookAndFeel_);
     setWantsKeyboardFocus(true);
@@ -132,8 +132,8 @@ StemEditorAudioProcessorEditor::StemEditorAudioProcessorEditor(StemEditorAudioPr
 
     // Export format: the choice parameter is the model, so it saves with the session and re-exports
     // on change without touching inference.
-    for (int i = 0; i < StemEditorAudioProcessor::kExportFormatChoices; ++i) {
-        formatBox_.addItem(StemEditorAudioProcessor::exportFormatName(i), i + 1);
+    for (int i = 0; i < GetStemmedAudioProcessor::kExportFormatChoices; ++i) {
+        formatBox_.addItem(GetStemmedAudioProcessor::exportFormatName(i), i + 1);
     }
     formatBox_.setSelectedId(processor_.exportFormatChoice() + 1, juce::dontSendNotification);
     formatBox_.setTooltip("Export format");
@@ -169,13 +169,13 @@ StemEditorAudioProcessorEditor::StemEditorAudioProcessorEditor(StemEditorAudioPr
     startTimerHz(30);
 }
 
-StemEditorAudioProcessorEditor::~StemEditorAudioProcessorEditor() {
+GetStemmedAudioProcessorEditor::~GetStemmedAudioProcessorEditor() {
     stopTimer();
     chooser_.reset();
     setLookAndFeel(nullptr);
 }
 
-void StemEditorAudioProcessorEditor::installStrips() {
+void GetStemmedAudioProcessorEditor::installStrips() {
     for (std::size_t index = 0; index < strips_.size(); ++index) {
         auto& strip = strips_[index];
         const auto number = static_cast<int>(index) + 1;
@@ -230,7 +230,7 @@ void StemEditorAudioProcessorEditor::installStrips() {
     }
 }
 
-void StemEditorAudioProcessorEditor::paint(juce::Graphics& graphics) {
+void GetStemmedAudioProcessorEditor::paint(juce::Graphics& graphics) {
     graphics.fillAll(theme::background);
 
     auto toolbar = getLocalBounds().removeFromTop(kToolbarHeight);
@@ -261,7 +261,7 @@ void StemEditorAudioProcessorEditor::paint(juce::Graphics& graphics) {
                             juce::Justification::centredRight, 1, 0.85f);
 }
 
-void StemEditorAudioProcessorEditor::resized() {
+void GetStemmedAudioProcessorEditor::resized() {
     auto area = getLocalBounds();
     auto status = area.removeFromBottom(kStatusHeight);
     auto toolbar = area.removeFromTop(kToolbarHeight);
@@ -305,7 +305,7 @@ void StemEditorAudioProcessorEditor::resized() {
     layoutStrips();
 }
 
-void StemEditorAudioProcessorEditor::layoutStrips() {
+void GetStemmedAudioProcessorEditor::layoutStrips() {
     // Re-derive the lane geometry first: the strip positions must come from the same rects the view
     // paints into, never from a previous layout.
     waveform_.layoutLanes();
@@ -351,15 +351,15 @@ void StemEditorAudioProcessorEditor::layoutStrips() {
     }
 }
 
-void StemEditorAudioProcessorEditor::timerCallback() {
+void GetStemmedAudioProcessorEditor::timerCallback() {
     updateFromEngine();
 }
 
-void StemEditorAudioProcessorEditor::mouseDown(const juce::MouseEvent&) {
+void GetStemmedAudioProcessorEditor::mouseDown(const juce::MouseEvent&) {
     grabKeyboardFocus();
 }
 
-bool StemEditorAudioProcessorEditor::keyPressed(const juce::KeyPress& key) {
+bool GetStemmedAudioProcessorEditor::keyPressed(const juce::KeyPress& key) {
     if (key == juce::KeyPress::spaceKey) {
         togglePlay();
         return true;
@@ -367,7 +367,7 @@ bool StemEditorAudioProcessorEditor::keyPressed(const juce::KeyPress& key) {
     return false;
 }
 
-void StemEditorAudioProcessorEditor::togglePlay() {
+void GetStemmedAudioProcessorEditor::togglePlay() {
     auto& transport = processor_.transport();
     if (transport.isPlaying()) {
         processor_.stopPlayback();
@@ -382,7 +382,7 @@ void StemEditorAudioProcessorEditor::togglePlay() {
     }
 }
 
-void StemEditorAudioProcessorEditor::onLoadClicked() {
+void GetStemmedAudioProcessorEditor::onLoadClicked() {
     chooser_ = std::make_unique<juce::FileChooser>("Load an audio file", juce::File(),
                                                    "*.wav;*.flac;*.aif;*.aiff;*.mp3");
     chooser_->launchAsync(juce::FileBrowserComponent::openMode |
@@ -395,7 +395,7 @@ void StemEditorAudioProcessorEditor::onLoadClicked() {
                           });
 }
 
-void StemEditorAudioProcessorEditor::onSeparateClicked() {
+void GetStemmedAudioProcessorEditor::onSeparateClicked() {
     auto& engine = processor_.engine();
 
     if (stateBusy(engine.state())) {
@@ -417,11 +417,11 @@ void StemEditorAudioProcessorEditor::onSeparateClicked() {
     processor_.separateSelection(selection);
 }
 
-void StemEditorAudioProcessorEditor::onPlayStopClicked() {
+void GetStemmedAudioProcessorEditor::onPlayStopClicked() {
     togglePlay();
 }
 
-void StemEditorAudioProcessorEditor::onLoopClicked() {
+void GetStemmedAudioProcessorEditor::onLoopClicked() {
     auto selection = processor_.selection();
     if (selection.end <= selection.start) {
         selection = SelectionRange{0, processor_.engine().sourceLength()};
@@ -432,7 +432,7 @@ void StemEditorAudioProcessorEditor::onLoopClicked() {
     waveform_.setLoopEnabled(loopButton_.getToggleState());
 }
 
-void StemEditorAudioProcessorEditor::startDrag(int stemIndex) {
+void GetStemmedAudioProcessorEditor::startDrag(int stemIndex) {
     const auto exports = processor_.engine().stemExports();
 
     juce::StringArray files;
@@ -474,7 +474,7 @@ void StemEditorAudioProcessorEditor::startDrag(int stemIndex) {
     externalDragInProgress_ = false;
 }
 
-std::vector<juce::File> StemEditorAudioProcessorEditor::selectedExportFiles() const {
+std::vector<juce::File> GetStemmedAudioProcessorEditor::selectedExportFiles() const {
     std::vector<juce::File> files;
 
     const auto exports = processor_.engine().stemExports();
@@ -494,7 +494,7 @@ std::vector<juce::File> StemEditorAudioProcessorEditor::selectedExportFiles() co
     return files;
 }
 
-void StemEditorAudioProcessorEditor::refreshExportMask() {
+void GetStemmedAudioProcessorEditor::refreshExportMask() {
     unsigned mask = 0;
     for (std::size_t i = 0; i < strips_.size(); ++i) {
         if (strips_[i].exportToggle.getToggleState()) {
@@ -506,7 +506,7 @@ void StemEditorAudioProcessorEditor::refreshExportMask() {
     updateFromEngine(); // the count on the toolbar button updates immediately
 }
 
-void StemEditorAudioProcessorEditor::onSaveSelectedClicked() {
+void GetStemmedAudioProcessorEditor::onSaveSelectedClicked() {
     const auto files = selectedExportFiles();
     if (files.empty()) {
         juce::AlertWindow::showMessageBoxAsync(
@@ -546,7 +546,7 @@ void StemEditorAudioProcessorEditor::onSaveSelectedClicked() {
                           });
 }
 
-bool StemEditorAudioProcessorEditor::isInterestedInFileDrag(const juce::StringArray& files) {
+bool GetStemmedAudioProcessorEditor::isInterestedInFileDrag(const juce::StringArray& files) {
     if (externalDragInProgress_) {
         return false;
     }
@@ -563,7 +563,7 @@ bool StemEditorAudioProcessorEditor::isInterestedInFileDrag(const juce::StringAr
     return false;
 }
 
-void StemEditorAudioProcessorEditor::fileDragEnter(const juce::StringArray& files, int, int) {
+void GetStemmedAudioProcessorEditor::fileDragEnter(const juce::StringArray& files, int, int) {
     if (!isInterestedInFileDrag(files)) {
         waveform_.setDropHighlight(false);
         return;
@@ -571,11 +571,11 @@ void StemEditorAudioProcessorEditor::fileDragEnter(const juce::StringArray& file
     waveform_.setDropHighlight(true);
 }
 
-void StemEditorAudioProcessorEditor::fileDragExit(const juce::StringArray&) {
+void GetStemmedAudioProcessorEditor::fileDragExit(const juce::StringArray&) {
     waveform_.setDropHighlight(false);
 }
 
-void StemEditorAudioProcessorEditor::filesDropped(const juce::StringArray& files, int, int) {
+void GetStemmedAudioProcessorEditor::filesDropped(const juce::StringArray& files, int, int) {
     waveform_.setDropHighlight(false);
 
     if (externalDragInProgress_) {
@@ -595,7 +595,7 @@ void StemEditorAudioProcessorEditor::filesDropped(const juce::StringArray& files
     }
 }
 
-bool StemEditorAudioProcessorEditor::isSessionFile(const juce::String& path) const {
+bool GetStemmedAudioProcessorEditor::isSessionFile(const juce::String& path) const {
     const auto session = processor_.engine().exportDirectory();
     if (session.empty()) {
         return false;
@@ -604,13 +604,13 @@ bool StemEditorAudioProcessorEditor::isSessionFile(const juce::String& path) con
                                                   session);
 }
 
-void StemEditorAudioProcessorEditor::showHint(const juce::String& text) {
+void GetStemmedAudioProcessorEditor::showHint(const juce::String& text) {
     hint_ = text;
     hintUntilMs_ = juce::Time::currentTimeMillis() + 3500;
     updateFromEngine();
 }
 
-juce::String StemEditorAudioProcessorEditor::statusText() const {
+juce::String GetStemmedAudioProcessorEditor::statusText() const {
     const auto& engine = processor_.engine();
 
     if (hint_.isNotEmpty() && juce::Time::currentTimeMillis() < hintUntilMs_ &&
@@ -645,7 +645,7 @@ juce::String StemEditorAudioProcessorEditor::statusText() const {
     }
 }
 
-juce::Colour StemEditorAudioProcessorEditor::statusColour() const {
+juce::Colour GetStemmedAudioProcessorEditor::statusColour() const {
     switch (processor_.engine().state()) {
     case StemEngine::State::Error:
         return theme::error;
@@ -659,7 +659,7 @@ juce::Colour StemEditorAudioProcessorEditor::statusColour() const {
     }
 }
 
-void StemEditorAudioProcessorEditor::refreshDocument() {
+void GetStemmedAudioProcessorEditor::refreshDocument() {
     auto& engine = processor_.engine();
 
     auto mix = engine.mixBuffer();
@@ -691,7 +691,7 @@ void StemEditorAudioProcessorEditor::refreshDocument() {
     }
 }
 
-void StemEditorAudioProcessorEditor::updateFromEngine() {
+void GetStemmedAudioProcessorEditor::updateFromEngine() {
     auto& engine = processor_.engine();
     auto& transport = processor_.transport();
 
@@ -764,7 +764,7 @@ void StemEditorAudioProcessorEditor::updateFromEngine() {
 
 #if !defined(NDEBUG)
     if (!autoplayDone_ &&
-        juce::SystemStats::getEnvironmentVariable("STEM_EDITOR_AUTOPLAY", {}) == "1" &&
+        juce::SystemStats::getEnvironmentVariable("GET_STEMMED_AUTOPLAY", {}) == "1" &&
         ++autoplayTicks_ > 30 && processor_.engine().sourceLength() > 0 &&
         !processor_.transport().isPlaying()) {
         autoplayDone_ = true;

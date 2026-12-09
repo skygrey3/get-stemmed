@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 double clampd(double value, double low, double high) noexcept {
@@ -217,4 +217,4 @@ SelectionHit hitTestSelection(double startX, double endX, double x, double toler
     return SelectionHit::None;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

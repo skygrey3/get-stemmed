@@ -9,7 +9,7 @@
 #include <cmath>
 #include <utility>
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 AudioBuffer copyOf(const AudioBuffer& source) {
@@ -851,4 +851,4 @@ void StemEngine::requestReexport() {
     queueCv_.notify_all();
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

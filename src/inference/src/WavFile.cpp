@@ -15,7 +15,7 @@
 #pragma warning(pop)
 #endif
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 constexpr std::size_t kBlockFrames = 65536;
@@ -191,4 +191,4 @@ bool writeWavFile(const std::filesystem::path& path, const AudioView& audio, Wav
     return true;
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 
 namespace {
 
@@ -62,7 +62,7 @@ double snrDb(const AudioView& reference, const AudioView& estimate) {
 
 juce::File tempDirectory() {
     auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                   .getChildFile("stem-editor-format-tests");
+                   .getChildFile("get-stemmed-format-tests");
     dir.createDirectory();
     return dir;
 }
@@ -223,9 +223,9 @@ TEST_CASE("a stale length estimate is not treated as a decode failure", "[juce][
 }
 
 TEST_CASE("a real MP3 decodes in full through the plugin's decode path", "[juce][mp3]") {
-    auto fixturePath = juce::String(STEM_EDITOR_TEST_MP3_DEFAULT);
+    auto fixturePath = juce::String(GET_STEMMED_TEST_MP3_DEFAULT);
     const auto overridePath =
-        juce::SystemStats::getEnvironmentVariable("STEM_EDITOR_TEST_MP3", {});
+        juce::SystemStats::getEnvironmentVariable("GET_STEMMED_TEST_MP3", {});
     if (overridePath.isNotEmpty()) {
         fixturePath = overridePath;
     }

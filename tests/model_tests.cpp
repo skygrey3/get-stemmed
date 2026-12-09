@@ -24,16 +24,16 @@
 #include <string>
 #include <vector>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 namespace fs = std::filesystem;
 
 namespace {
 
-#if !defined(STEM_EDITOR_ENABLE_MODEL_TESTS)
-#error "STEM_EDITOR_ENABLE_MODEL_TESTS must be defined by CMake"
+#if !defined(GET_STEMMED_ENABLE_MODEL_TESTS)
+#error "GET_STEMMED_ENABLE_MODEL_TESTS must be defined by CMake"
 #endif
 
-constexpr bool kModelTestsEnabled = STEM_EDITOR_ENABLE_MODEL_TESTS != 0;
+constexpr bool kModelTestsEnabled = GET_STEMMED_ENABLE_MODEL_TESTS != 0;
 constexpr double kRate = 44100.0;
 constexpr double kTwoPi = 6.28318530717958647692;
 
@@ -98,7 +98,7 @@ void recordMetric(const std::string& key, double value, const std::string& unit 
     std::fflush(stdout);
 
     std::error_code ec;
-    const fs::path dir(STEM_EDITOR_TEST_TEMP_DIR);
+    const fs::path dir(GET_STEMMED_TEST_TEMP_DIR);
     fs::create_directories(dir, ec);
     std::ofstream stream(dir / "model_metrics.txt", std::ios::app);
     if (stream) {
@@ -344,7 +344,7 @@ TEST_CASE("DynamicLibrary reports a missing library instead of crashing", "[infe
     DynamicLibrary library;
 
     std::string error;
-    CHECK_FALSE(library.open(fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "definitely-not-here.dll",
+    CHECK_FALSE(library.open(fs::path(GET_STEMMED_TEST_TEMP_DIR) / "definitely-not-here.dll",
                              error));
     CHECK_FALSE(error.empty());
     CHECK_FALSE(library.isOpen());
@@ -355,10 +355,10 @@ TEST_CASE("DynamicLibrary reports a missing library instead of crashing", "[infe
 }
 
 TEST_CASE("StemsCppSeparator fails cleanly without a runtime", "[inference][loader]") {
-    const ScopedEnv runtimeDir("STEM_EDITOR_STEMS_RUNTIME_DIR",
-                               (fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "no-runtime").string().c_str());
+    const ScopedEnv runtimeDir("GET_STEMMED_STEMS_RUNTIME_DIR",
+                               (fs::path(GET_STEMMED_TEST_TEMP_DIR) / "no-runtime").string().c_str());
 
-    StemsCppSeparator separator(fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "missing-model.gguf");
+    StemsCppSeparator separator(fs::path(GET_STEMMED_TEST_TEMP_DIR) / "missing-model.gguf");
     std::string error;
     CHECK_FALSE(separator.load(error));
     CHECK(error.find("stems runtime") != std::string::npos);
@@ -378,11 +378,11 @@ TEST_CASE("openModel rejects unknown ids and models that are not in the model di
     CHECK(error.find("unknown model") != std::string::npos);
 
     // Point the model directory at an empty folder: the pin check must refuse to load anything.
-    const auto emptyDir = fs::path(STEM_EDITOR_TEST_TEMP_DIR) / "empty-models";
+    const auto emptyDir = fs::path(GET_STEMMED_TEST_TEMP_DIR) / "empty-models";
     std::error_code ec;
     fs::remove_all(emptyDir, ec);
     fs::create_directories(emptyDir, ec);
-    const ScopedEnv modelDir("STEM_EDITOR_MODEL_DIR", emptyDir.string().c_str());
+    const ScopedEnv modelDir("GET_STEMMED_MODEL_DIR", emptyDir.string().c_str());
 
     CHECK(openModel("htdemucs", StemsDevice::Auto, error) == nullptr);
     CHECK(error.find("missing file") != std::string::npos);

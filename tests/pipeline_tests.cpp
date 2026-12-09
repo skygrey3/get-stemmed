@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <string>
 
-using namespace stem_editor;
+using namespace get_stemmed;
 
 namespace {
 

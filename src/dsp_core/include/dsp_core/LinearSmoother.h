@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace stem_editor {
+namespace get_stemmed {
 
 // Linear gain ramp with the same semantics as juce::SmoothedValue<float, Linear> (which the headless
 // tests cannot link). Per-sample advance allocates nothing and can run on the audio thread.
@@ -79,4 +79,4 @@ struct StemMixControls {
     }
 };
 
-} // namespace stem_editor
+} // namespace get_stemmed

@@ -12,9 +12,9 @@ namespace testaudio {
 constexpr double kRates[] = {44100.0, 48000.0, 96000.0};
 constexpr double kPi = 3.14159265358979323846;
 
-inline stem_editor::AudioBuffer makeSine(int channels, std::int64_t length, double sampleRate,
+inline get_stemmed::AudioBuffer makeSine(int channels, std::int64_t length, double sampleRate,
                                         double frequency = 220.0, float amplitude = 0.5f) {
-    stem_editor::AudioBuffer buffer(channels, length, sampleRate);
+    get_stemmed::AudioBuffer buffer(channels, length, sampleRate);
     for (int c = 0; c < channels; ++c) {
         float* data = buffer.channelData(c);
         for (std::int64_t i = 0; i < length; ++i) {
@@ -25,8 +25,8 @@ inline stem_editor::AudioBuffer makeSine(int channels, std::int64_t length, doub
     return buffer;
 }
 
-inline stem_editor::AudioBuffer copyOf(const stem_editor::AudioBuffer& source) {
-    stem_editor::AudioBuffer copy(source.numChannels(), source.numSamples(), source.sampleRate());
+inline get_stemmed::AudioBuffer copyOf(const get_stemmed::AudioBuffer& source) {
+    get_stemmed::AudioBuffer copy(source.numChannels(), source.numSamples(), source.sampleRate());
     for (int c = 0; c < source.numChannels(); ++c) {
         std::copy_n(source.channelData(c), static_cast<std::size_t>(source.numSamples()),
                     copy.channelData(c));
@@ -35,7 +35,7 @@ inline stem_editor::AudioBuffer copyOf(const stem_editor::AudioBuffer& source) {
 }
 
 // Largest absolute difference between two same-shaped views. Negative when the shapes differ.
-inline double maxAbsDifference(const stem_editor::AudioView& a, const stem_editor::AudioView& b) {
+inline double maxAbsDifference(const get_stemmed::AudioView& a, const get_stemmed::AudioView& b) {
     if (a.numChannels != b.numChannels || a.numSamples != b.numSamples) {
         return -1.0;
     }
@@ -50,7 +50,7 @@ inline double maxAbsDifference(const stem_editor::AudioView& a, const stem_edito
     return worst;
 }
 
-inline bool sameSamples(const stem_editor::AudioBuffer& a, const stem_editor::AudioBuffer& b,
+inline bool sameSamples(const get_stemmed::AudioBuffer& a, const get_stemmed::AudioBuffer& b,
                         std::int64_t begin, std::int64_t end) {
     if (a.numChannels() != b.numChannels() || a.numSamples() != b.numSamples()) {
         return false;

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace stem_editor {
+namespace get_stemmed {
 namespace {
 
 constexpr std::int64_t kMinLoopFrames = 64;
@@ -439,4 +439,4 @@ void AuditionTransport::process(const float* const* input, int numInputChannels,
     publishState(snapshot);
 }
 
-} // namespace stem_editor
+} // namespace get_stemmed

@@ -18,17 +18,17 @@
       "environment": {
         "TEMP": "${sourceParentDir}/temp/tmp",
         "TMP": "${sourceParentDir}/temp/tmp",
-        "STEM_EDITOR_MODEL_DIR": "${sourceParentDir}/models",
-        "STEM_EDITOR_TEMP_DIR": "${sourceParentDir}/temp/StemEditor"
+        "GET_STEMMED_MODEL_DIR": "${sourceParentDir}/models",
+        "GET_STEMMED_TEMP_DIR": "${sourceParentDir}/temp/GetStemmed"
       },
       "cacheVariables": {
         "CMAKE_C_COMPILER": "cl",
         "CMAKE_CXX_COMPILER": "cl",
         "FETCHCONTENT_BASE_DIR": "${sourceParentDir}/cmake_cache",
-        "STEM_EDITOR_VST3_COPY_DIR": "${sourceParentDir}/vst3_staging",
-        "STEM_EDITOR_DEFAULT_MODEL_DIR": "${sourceParentDir}/models",
-        "STEM_EDITOR_DEFAULT_TEMP_DIR": "${sourceParentDir}/temp/StemEditor",
-        "STEM_EDITOR_TEST_TEMP_DIR": "${sourceParentDir}/temp/tests"
+        "GET_STEMMED_VST3_COPY_DIR": "${sourceParentDir}/vst3_staging",
+        "GET_STEMMED_DEFAULT_MODEL_DIR": "${sourceParentDir}/models",
+        "GET_STEMMED_DEFAULT_TEMP_DIR": "${sourceParentDir}/temp/GetStemmed",
+        "GET_STEMMED_TEST_TEMP_DIR": "${sourceParentDir}/temp/tests"
       },
       "condition": {
         "type": "equals",
@@ -42,11 +42,11 @@
       "inherits": "win-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "STEM_EDITOR_BUILD_PLUGIN": "ON",
-        "STEM_EDITOR_BUILD_TESTS": "ON",
-        "STEM_EDITOR_COPY_PLUGIN": "ON",
-        "STEM_EDITOR_ENABLE_ASAN": "OFF",
-        "STEM_EDITOR_ENABLE_MODEL_TESTS": "ON"
+        "GET_STEMMED_BUILD_PLUGIN": "ON",
+        "GET_STEMMED_BUILD_TESTS": "ON",
+        "GET_STEMMED_COPY_PLUGIN": "ON",
+        "GET_STEMMED_ENABLE_ASAN": "OFF",
+        "GET_STEMMED_ENABLE_MODEL_TESTS": "ON"
       }
     },
     {
@@ -55,11 +55,11 @@
       "inherits": "win-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "STEM_EDITOR_BUILD_PLUGIN": "ON",
-        "STEM_EDITOR_BUILD_TESTS": "ON",
-        "STEM_EDITOR_COPY_PLUGIN": "ON",
-        "STEM_EDITOR_ENABLE_ASAN": "OFF",
-        "STEM_EDITOR_ENABLE_MODEL_TESTS": "ON"
+        "GET_STEMMED_BUILD_PLUGIN": "ON",
+        "GET_STEMMED_BUILD_TESTS": "ON",
+        "GET_STEMMED_COPY_PLUGIN": "ON",
+        "GET_STEMMED_ENABLE_ASAN": "OFF",
+        "GET_STEMMED_ENABLE_MODEL_TESTS": "ON"
       }
     },
     {
@@ -68,11 +68,11 @@
       "inherits": "win-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "STEM_EDITOR_BUILD_PLUGIN": "OFF",
-        "STEM_EDITOR_BUILD_TESTS": "ON",
-        "STEM_EDITOR_COPY_PLUGIN": "OFF",
-        "STEM_EDITOR_ENABLE_ASAN": "ON",
-        "STEM_EDITOR_ENABLE_MODEL_TESTS": "OFF"
+        "GET_STEMMED_BUILD_PLUGIN": "OFF",
+        "GET_STEMMED_BUILD_TESTS": "ON",
+        "GET_STEMMED_COPY_PLUGIN": "OFF",
+        "GET_STEMMED_ENABLE_ASAN": "ON",
+        "GET_STEMMED_ENABLE_MODEL_TESTS": "OFF"
       }
     }
   ],

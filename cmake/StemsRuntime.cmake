@@ -4,13 +4,13 @@
 #
 # The zips are verified against the SHA-256 values published in the release's SHA256SUMS. Nothing
 # here is a build-time link dependency: the DLLs are loaded at runtime with LoadLibraryExW and a
-# DLL_LOAD_DIR search, so they never have to sit beside StemEditor.vst3.
+# DLL_LOAD_DIR search, so they never have to sit beside GetStemmed.vst3.
 
 set(STEMS_CPP_VERSION "v0.1.10" CACHE STRING "stems.cpp release to use")
 
 # Script mode (`cmake -P cmake/StemsRuntime.cmake`, used by scripts\fetch_runtime.cmd).
-if(CMAKE_SCRIPT_MODE_FILE AND NOT DEFINED STEM_EDITOR_WORKSPACE_DIR)
-    get_filename_component(STEM_EDITOR_WORKSPACE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+if(CMAKE_SCRIPT_MODE_FILE AND NOT DEFINED GET_STEMMED_WORKSPACE_DIR)
+    get_filename_component(GET_STEMMED_WORKSPACE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 endif()
 
 set(STEMS_CPP_ZIP_BASE
@@ -21,13 +21,13 @@ set(STEMS_CPP_PACKAGES
     "stems-${STEMS_CPP_VERSION}-windows-x64-vulkan.zip|23389d0525b042f48c8f58e59158d14d6c93fd155903bcb7caaf4843c6a25fb8"
 )
 
-set(STEMS_CPP_CACHE_DIR "${STEM_EDITOR_WORKSPACE_DIR}/cmake_cache/stems-runtime" CACHE PATH
+set(STEMS_CPP_CACHE_DIR "${GET_STEMMED_WORKSPACE_DIR}/cmake_cache/stems-runtime" CACHE PATH
     "Cached stems.cpp release archives")
-set(STEMS_CPP_RUNTIME_DIR "${STEM_EDITOR_WORKSPACE_DIR}/tools/stems-runtime" CACHE PATH
+set(STEMS_CPP_RUNTIME_DIR "${GET_STEMMED_WORKSPACE_DIR}/tools/stems-runtime" CACHE PATH
     "Unpacked stems.cpp runtime (stems.dll and its ggml backends)")
 
 # Downloads one archive if it is missing and verifies it either way.
-function(_stem_editor_stems_archive name expected_sha256)
+function(_get_stemmed_stems_archive name expected_sha256)
     set(zip "${STEMS_CPP_CACHE_DIR}/${name}")
 
     if(EXISTS "${zip}")
@@ -54,7 +54,7 @@ function(_stem_editor_stems_archive name expected_sha256)
     file(ARCHIVE_EXTRACT INPUT "${zip}" DESTINATION "${STEMS_CPP_RUNTIME_DIR}")
 endfunction()
 
-function(stem_editor_fetch_stems_runtime)
+function(get_stemmed_fetch_stems_runtime)
     if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
         message(STATUS "stems.cpp runtime: no pinned package for this platform, skipping")
         return()
@@ -71,7 +71,7 @@ function(stem_editor_fetch_stems_runtime)
         string(REPLACE "|" ";" fields "${package}")
         list(GET fields 0 archive_name)
         list(GET fields 1 archive_sha256)
-        _stem_editor_stems_archive("${archive_name}" "${archive_sha256}")
+        _get_stemmed_stems_archive("${archive_name}" "${archive_sha256}")
     endforeach()
 
     foreach(required stems.dll stems-ggml.dll stems-ggml-base.dll stems-ggml-vulkan.dll)
@@ -85,5 +85,5 @@ function(stem_editor_fetch_stems_runtime)
 endfunction()
 
 if(CMAKE_SCRIPT_MODE_FILE)
-    stem_editor_fetch_stems_runtime()
+    get_stemmed_fetch_stems_runtime()
 endif()
