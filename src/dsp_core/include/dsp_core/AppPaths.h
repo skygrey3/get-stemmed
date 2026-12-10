@@ -7,8 +7,8 @@
 namespace get_stemmed {
 
 // Resolves a runtime environment variable first, then falls back to the CMake-configured
-// default. Both the headless inference module and the JUCE plugin use this so model weights and
-// dragged-out WAVs never end up on the Windows partition (C:\Users\...\AppData).
+// default. Both the headless inference module and the JUCE plugin use this, so model weights and
+// dragged-out WAVs never land in the Windows user profile.
 inline std::filesystem::path resolveEnvOrDefault(const char* envVar, const char* fallbackPath) {
 #if defined(_WIN32)
     char* raw = nullptr;
