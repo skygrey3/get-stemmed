@@ -1,87 +1,103 @@
-Get Stemmed
-===========
+# Get Stemmed
 
-An open-source VST audio plugin for regional stem separation. It uses C++20 and JUCE. Highlight a
-range on the timeline, separate only that range with a local neural model, audition the stems, then
-drag the stems onto the DAW timeline.
+A real-time VST3 and standalone audio plugin for regional AI stem separation inside a DAW.
 
-Each stem export uses WAV 24-bit PCM, WAV 32-bit float, WAV 16-bit PCM, FLAC 24-bit, FLAC 16-bit or
-Ogg Vorbis. The `EXP` toggle on a lane decides which stems a drag or a save writes.
+## Visuals
 
-Layout
-------
-    src/dsp_core/    C++20 DSP: region planning, context padding, equal-power crossfades
-    src/inference/   model-agnostic separator interface, regional pipeline, stems.cpp backend
-    src/plugin/      JUCE AudioProcessor and editor
-    tools/stem_cli/  headless regional separation on a WAV file
-    tests/           Catch2 unit tests, plus [model] integration tests
-    cmake/           runtime fetch (StemsRuntime.cmake) and the pinned model list (StemModels.cmake)
-    scripts/         vsdev.cmd: MSVC environment + portable CMake/Ninja/pluginval
+![Four htdemucs stems in the standalone window, with a region selection and its context pad](docs/screenshots/get_stemmed_ss_1.png)
 
-Workspace
----------
-The build caches, model weights, temp exports and VST3 staging live next to this repository:
+![Four htdemucs stems inside FL Studio, with three stems checked for export](docs/screenshots/get_stemmed_ss_2.png)
 
-    ../cmake_cache/          FetchContent cache (JUCE, Catch2) and the stems.cpp release zips
-    ../models/               .gguf model weights
-    ../tools/stems-runtime/  unpacked stems.dll and its ggml backends
-    ../temp/                 temp dirs and exported stems
-    ../vst3_staging/         VST3 copy target (junctioned into C:\...\Common Files\VST3\DevPlugins)
+![Two mel_band_roformer_kim stems inside FL Studio, with a FLAC export](docs/screenshots/get_stemmed_ss_3.png)
 
-The presets derive every path from `${sourceParentDir}`. They also set `TEMP` and `TMP` for the build.
+## Features
 
-Build & test
-------------
-    scripts\vsdev.cmd cmake --preset win-asan
-    scripts\vsdev.cmd cmake --build --preset win-asan
-    scripts\vsdev.cmd ctest --preset win-asan
+- **Region separation.** Draw a range on the waveform and press `Separate`. The model sees that range
+  plus context padding. The result splices back with an equal-power crossfade at each edge.
+- **Local inference.** `htdemucs` splits a clip into drums, bass, other and vocals.
+  `mel_band_roformer_kim` splits it into vocals and instrumental. Both run on the GPU through
+  Vulkan, and both fall back to the CPU.
+- **Audition.** Play the selection and loop it. Each lane has mute, solo and gain.
+- **Separate files.** Every checked stem becomes its own file. Drag the stems onto a DAW track or
+  save them to a folder.
+- **Formats.** WAV 16-bit, WAV 24-bit, WAV 32-bit float, FLAC 16-bit, FLAC 24-bit and Ogg Vorbis.
+- **Long tracks.** The decoder and the separator compare the planned buffers with the free RAM. A
+  clip or a job that cannot fit stops with an error that names both figures.
 
-    scripts\vsdev.cmd cmake --preset win-debug
-    scripts\vsdev.cmd cmake --build --preset win-debug
-    scripts\vsdev.cmd ctest --preset win-debug
+## Quick Start
 
-ASan instruments the headless DSP and inference targets only. The plugin is off in `win-asan` because
-a non-ASan DAW host cannot load an ASan-instrumented VST3. The `[model]` tests are off there too
-(`GET_STEMMED_ENABLE_MODEL_TESTS=OFF`).
+1. Copy `Get Stemmed.vst3` into your VST3 folder. On Windows that folder is usually
+   `C:\Program Files\Common Files\VST3`.
+2. Rescan plugins in the DAW. In FL Studio the list lives under Options, then Manage plugins.
+3. Fetch the pinned runtime, which holds `stems.dll` and its ggml backends:
 
-Headless inference
-------------------
-Separations run through `stems.cpp` (ggml), pinned to release `v0.1.10`, and the plugin loads it at
-runtime:
+   ```
+   scripts\fetch_runtime.cmd
+   ```
 
-    scripts\fetch_runtime.cmd     # core + Vulkan archives, SHA-256 verified, into ..\tools\stems-runtime
-    scripts\fetch_models.cmd      # pinned MIT models into ..\models, SHA-256 verified
+4. Fetch the model weights:
 
-Both scripts use `file(DOWNLOAD ... EXPECTED_HASH SHA256=...)`. A truncated or swapped archive then
-fails before any code loads it. Configure fetches the runtime automatically.
+   ```
+   scripts\fetch_models.cmd
+   ```
 
-| model | id | stems | size |
-| --- | --- | --- | --- |
-| HTDemucs (Meta, MIT) | `htdemucs` | drums, bass, other, vocals | 100 MiB |
-| Mel-Band RoFormer "kim" (MIT) | `mel_band_roformer_kim` | vocals, instrumental | 435 MiB |
+5. Point the plugin at the runtime if you keep it outside the build folder. The search order is
+   `GET_STEMMED_STEMS_RUNTIME_DIR`, then `HKCU\Software\GetStemmed\RuntimeDir`, then the CMake
+   default.
+6. Load a file, draw a selection and press `Separate`. Check `EXP` on the lanes you want, then drag
+   the stems onto a track or press `Save Selected...`.
 
-The plugin never copies the DLL beside `Get Stemmed.vst3`. `StemsCppSeparator` opens it with
-`LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)`. This call
-makes `stems.dll` load its sibling `stems-ggml*.dll` backends from its own folder. The plugin also
-cannot pick up another plugin's ggml build from the host process.
-`GET_STEMMED_STEMS_RUNTIME_DIR` and `GET_STEMMED_MODEL_DIR` override both locations.
+## Build from Source
 
-Regional separation on the command line:
+Requirements:
 
-    stem_cli --model htdemucs --in song.wav --out stems
-    stem_cli --model htdemucs --in song.wav --start 30 --end 45 --out region --backend cpu
-    stem_cli --list-models
+- Visual Studio 2022 with the C++20 MSVC toolset
+- CMake 3.25 or newer
+- Ninja
+- A Vulkan-capable GPU is optional. The CPU backend runs without one.
 
-`stem_cli` uses the same `RegionalSeparator` as the plugin. It adds 1 s of context padding around the
-selection, runs inference on the padded window, and splices the result back into the full-length track
-with a 20 ms crossfade. `--backend auto` prefers the GPU and falls back to the CPU. The runtime
-reports the backend it got.
+```
+scripts\vsdev.cmd cmake --preset win-asan
+scripts\vsdev.cmd cmake --build --preset win-asan
+scripts\vsdev.cmd ctest --preset win-asan
 
-Validation
-----------
-    scripts\vsdev.cmd pluginval --strictness-level 5 --validate ..\vst3_staging\Get Stemmed.vst3
+scripts\vsdev.cmd cmake --preset win-debug
+scripts\vsdev.cmd cmake --build --preset win-debug
+scripts\vsdev.cmd ctest --preset win-debug
 
-Licence
--------
-AGPL-3.0-only. See `LICENSE`. Model weights carry their own upstream licences (HTDemucs: MIT, Meta
-Platforms. Mel-Band RoFormer "kim": MIT as declared by the upstream repository).
+scripts\vsdev.cmd cmake --preset win-release
+scripts\vsdev.cmd cmake --build --preset win-release
+scripts\vsdev.cmd ctest --test-dir build\win-release
+```
+
+`scripts\vsdev.cmd` sets up the MSVC x64 environment and puts the portable CMake, Ninja and
+pluginval on `PATH`. The `win-asan` preset instruments the headless targets only, because a DAW
+cannot load an ASan build.
+
+## Architecture & Verification
+
+- `src/dsp_core` and `src/inference` stay free of JUCE, so the full test suite runs without a UI.
+- The audio thread reads one immutable snapshot from an atomic exchange. Retired buffers go back to
+  the worker thread and free there, so the audio callback never deletes memory.
+- `LoadLibraryExW` loads `stems.dll` from its own folder with a fixed search list. Another plugin's
+  ggml build therefore cannot win the load.
+- `RtAllocationProbe` proves that the audio callback allocates nothing.
+- Catch2 suites cover the DSP and the engine. `win-asan` runs them under AddressSanitizer, and
+  `pluginval --strictness-level 5` validates the VST3.
+
+## Credits & License
+
+Built on these open-source projects:
+
+- `stems.cpp` and ggml for the inference runtime, with its Vulkan backend.
+- JUCE for the plugin framework and the audio file layer.
+- Catch2 for the test suite.
+- `dr_wav` for WAV decode and encode.
+- HTDemucs by Meta for four-stem separation.
+- Mel-Band RoFormer "kim" for two-stem separation.
+
+The plugin ships under AGPL-3.0-only. See `LICENSE`. If you distribute a modified plugin, or run one
+as a network service, you must publish the source under the same license.
+
+The model weights keep their own upstream licenses. HTDemucs is MIT. Mel-Band RoFormer "kim" is MIT
+as the upstream repository declares.
