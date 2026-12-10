@@ -22,9 +22,17 @@ constexpr int kStripButtonWidth = 22;
 constexpr int kStripExportWidth = 30;
 constexpr int kStripDragWidth = 52;
 constexpr int kStripGainTextBox = 40;
+constexpr int kMinEditorWidth = 1020;
+constexpr int kMinEditorHeight = 500;
+constexpr int kMaxEditorWidth = 2400;
+constexpr int kMaxEditorHeight = 1500;
+constexpr int kDefaultEditorWidth = 1140;
+constexpr int kDefaultEditorHeight = 660;
+constexpr int kCornerSize = 18;
 
-constexpr const char* kShortcutHint =
-    "Space play/stop   Mouse Wheel zoom   Shift+drag pan   Double click fit";
+// One line, so it reads the same in the tooltip and in the status bar.
+constexpr const char* kHelpText =
+    "Space: play/stop. Mouse wheel: zoom. Shift+drag: pan. Double-click: fit.";
 
 bool isSupportedExtension(const juce::String& extension) {
     const auto ext = extension.toLowerCase();
@@ -64,9 +72,28 @@ GetStemmedAudioProcessorEditor::GetStemmedAudioProcessorEditor(GetStemmedAudioPr
     : juce::AudioProcessorEditor(&processor), processor_(processor) {
     setLookAndFeel(&lookAndFeel_);
     setWantsKeyboardFocus(true);
-    setResizable(true, true);
-    setResizeLimits(1020, 500, 2400, 1500);
-    setSize(1140, 660);
+
+    // A host draws the plugin frame and resizes the view from its own border. That border fights a
+    // second resizer at the minimum width. The plugin build owns the corner grip instead, and it
+    // reports that the view cannot resize, so the host turns its own border off. The standalone
+    // build has no host frame, so it keeps the JUCE corner with the editor limits.
+    const bool standalone = processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
+
+    if (standalone) {
+        setResizable(true, true);
+        setResizeLimits(kMinEditorWidth, kMinEditorHeight, kMaxEditorWidth, kMaxEditorHeight);
+    } else {
+        // setResizeLimits() makes the host own the resize again, so the limits live in this
+        // constrainer instead.
+        setResizable(false, false);
+        pluginConstrainer_.setSizeLimits(kMinEditorWidth, kMinEditorHeight, kMaxEditorWidth,
+                                         kMaxEditorHeight);
+        pluginCorner_ = std::make_unique<juce::ResizableCornerComponent>(this, &pluginConstrainer_);
+        pluginCorner_->setAlwaysOnTop(true);
+        addAndMakeVisible(*pluginCorner_);
+    }
+
+    setSize(kDefaultEditorWidth, kDefaultEditorHeight);
 
     addAndMakeVisible(loadButton_);
     loadButton_.onClick = [this] { onLoadClicked(); };
@@ -125,6 +152,9 @@ GetStemmedAudioProcessorEditor::GetStemmedAudioProcessorEditor(GetStemmedAudioPr
         showHint("Drag onto your DAW tracklist to drop selected stems.");
     };
     addAndMakeVisible(dragSelectedHandle_);
+
+    helpBadge_.onClick = [this] { showHint(kHelpText); };
+    addAndMakeVisible(helpBadge_);
 
     addAndMakeVisible(saveSelectedButton_);
     saveSelectedButton_.setTooltip("Save the checked stems to a folder.");
@@ -239,13 +269,12 @@ void GetStemmedAudioProcessorEditor::paint(juce::Graphics& graphics) {
     graphics.setColour(theme::outline);
     graphics.drawHorizontalLine(kToolbarHeight - 1, 0.0f, static_cast<float>(getWidth()));
 
-    // Group dividers: File and model, transport, export.
-    graphics.setColour(theme::outline.brighter(0.3f));
-    for (const auto x : dividerXs_) {
-        if (x > 0.0f) {
-            graphics.fillRect(x, static_cast<float>(toolbar.getY()) + 9.0f, 1.0f,
-                              static_cast<float>(kToolbarHeight) - 18.0f);
-        }
+    // One divider between the file group and the transport group. The export cluster sits at the
+    // right edge, so no divider separates it from the transport.
+    if (dividerX_ > 0.0f) {
+        graphics.setColour(theme::outline.brighter(0.3f));
+        graphics.fillRect(dividerX_, static_cast<float>(toolbar.getY()) + 9.0f, 1.0f,
+                          static_cast<float>(kToolbarHeight) - 18.0f);
     }
 
     auto status = getLocalBounds().removeFromBottom(kStatusHeight);
@@ -253,12 +282,6 @@ void GetStemmedAudioProcessorEditor::paint(juce::Graphics& graphics) {
     graphics.fillRect(status);
     graphics.setColour(theme::outline);
     graphics.drawHorizontalLine(status.getY(), 0.0f, static_cast<float>(getWidth()));
-
-    graphics.setColour(theme::dimText.withAlpha(0.75f));
-    graphics.setFont(juce::FontOptions(10.5f));
-    graphics.drawFittedText(kShortcutHint,
-                            status.reduced(8, 0).removeFromRight(hintWidth_).withTrimmedRight(20),
-                            juce::Justification::centredRight, 1, 0.85f);
 }
 
 void GetStemmedAudioProcessorEditor::resized() {
@@ -268,38 +291,58 @@ void GetStemmedAudioProcessorEditor::resized() {
 
     waveform_.setBounds(area);
 
+    // A host can deliver a narrower rect for one frame. Take widths that never go negative, so a
+    // brief small rect lays out cleanly and never asks the host for a size of its own.
+    const auto takeLeft = [](juce::Rectangle<int>& rect, int width) {
+        return rect.removeFromLeft(std::min(width, std::max(0, rect.getWidth())));
+    };
+    const auto takeRight = [](juce::Rectangle<int>& rect, int width) {
+        return rect.removeFromRight(std::min(width, std::max(0, rect.getWidth())));
+    };
+
     auto row = toolbar.reduced(8, 7);
-    backendLabel_.setBounds(row.removeFromRight(64));
-    row.removeFromRight(10);
 
-    loadButton_.setBounds(row.removeFromLeft(58));
-    row.removeFromLeft(6);
-    modelBox_.setBounds(row.removeFromLeft(150));
-    row.removeFromLeft(6);
-    separateButton_.setBounds(row.removeFromLeft(84));
+    // Left: the file group and the transport group.
+    loadButton_.setBounds(takeLeft(row, 58));
+    takeLeft(row, 6);
+    modelBox_.setBounds(takeLeft(row, 150));
+    takeLeft(row, 6);
+    separateButton_.setBounds(takeLeft(row, 84));
 
-    dividerXs_[0] = static_cast<float>(row.removeFromLeft(12).getCentreX());
+    dividerX_ = static_cast<float>(takeLeft(row, 12).getCentreX());
 
-    playButton_.setBounds(row.removeFromLeft(40));
-    row.removeFromLeft(4);
-    stopButton_.setBounds(row.removeFromLeft(40));
-    row.removeFromLeft(4);
-    loopButton_.setBounds(row.removeFromLeft(40));
+    playButton_.setBounds(takeLeft(row, 40));
+    takeLeft(row, 4);
+    stopButton_.setBounds(takeLeft(row, 40));
+    takeLeft(row, 4);
+    loopButton_.setBounds(takeLeft(row, 40));
 
-    dividerXs_[1] = static_cast<float>(row.removeFromLeft(12).getCentreX());
+    // Right: the export cluster, anchored to the right edge. The space in between stays empty.
+    auto exports = takeRight(row, 362);
+    formatBox_.setBounds(takeLeft(exports, 120));
+    takeLeft(exports, 6);
+    dragSelectedHandle_.setBounds(takeLeft(exports, 118));
+    takeLeft(exports, 6);
+    saveSelectedButton_.setBounds(takeLeft(exports, 112));
 
-    formatBox_.setBounds(row.removeFromLeft(120));
-    row.removeFromLeft(6);
-    dragSelectedHandle_.setBounds(row.removeFromLeft(118));
-    row.removeFromLeft(6);
-    saveSelectedButton_.setBounds(row.removeFromLeft(112));
-
+    // Status bar: the help badge on the left, the backend badge on the right. The badge keeps a
+    // 24 px inset, so it never sits under the standalone resize grip.
     auto statusRow = status.reduced(8, 0);
-    hintWidth_ = std::min(560, std::max(280, statusRow.getWidth() - 300));
-    statusRow.removeFromRight(hintWidth_);
-    progressBar_.setBounds(statusRow.removeFromRight(124).withSizeKeepingCentre(120, 12));
-    statusRow.removeFromRight(8);
+    helpBadge_.setBounds(takeLeft(statusRow, 20).withSizeKeepingCentre(18, 18));
+    takeLeft(statusRow, 8);
+    backendLabel_.setBounds(takeRight(statusRow, 24 + 64).withTrimmedRight(24));
+    takeRight(statusRow, 8);
+    progressBar_.setBounds(takeRight(statusRow, 124).withSizeKeepingCentre(120, 12));
+    takeRight(statusRow, 8);
     statusLabel_.setBounds(statusRow);
+
+    // The plugin build owns this grip. It stays at the bottom-right corner on every resize, above
+    // the strips and the status bar.
+    if (pluginCorner_ != nullptr) {
+        auto corner = getLocalBounds().removeFromBottom(kCornerSize).removeFromRight(kCornerSize);
+        pluginCorner_->setBounds(corner);
+        pluginCorner_->toFront(false);
+    }
 
     waveform_.setGutterWidth(kGutterWidth);
     layoutStrips();
@@ -634,14 +677,8 @@ juce::String GetStemmedAudioProcessorEditor::statusText() const {
     }
     case StemEngine::State::Idle:
     default:
-        if (engine.sourceLength() <= 0) {
-            return "Load an audio file.";
-        }
-        if (engine.stemNames().empty()) {
-            return "Audio loaded. Select a region, then click Separate.";
-        }
-        return juce::String(static_cast<int>(engine.stemNames().size())) + " stems, " +
-               juce::String(static_cast<int>(engine.exportedFiles().size())) + " files.";
+        // A quiet bar when nothing needs attention. Hints and job text arrive above.
+        return {};
     }
 }
 
@@ -695,14 +732,19 @@ void GetStemmedAudioProcessorEditor::updateFromEngine() {
     auto& engine = processor_.engine();
     auto& transport = processor_.transport();
 
-    progressValue_ = stateBusy(engine.state()) ? static_cast<double>(engine.progress()) : 0.0;
-    progressBar_.setVisible(stateBusy(engine.state()));
+    const auto state = engine.state();
+    const bool busy = stateBusy(state);
+    const bool hasAudio = engine.sourceLength() > 0;
+
+    progressValue_ = busy ? static_cast<double>(engine.progress()) : 0.0;
+    progressBar_.setVisible(busy);
 
     if (engine.revision() != shownRevision_) {
         shownRevision_ = engine.revision();
         refreshDocument();
     }
 
+    // The bottom bar stays quiet unless there is something to report: a job, an error, or a hint.
     const auto status = statusText();
     if (status != shownStatus_) {
         shownStatus_ = status;
@@ -710,6 +752,7 @@ void GetStemmedAudioProcessorEditor::updateFromEngine() {
         statusLabel_.setColour(juce::Label::textColourId, statusColour());
         statusLabel_.setTooltip(status);
     }
+    statusLabel_.setVisible(!status.isEmpty());
 
     // The badge names a real backend, and stays quiet until the engine picks one.
     const auto backend = backendTag(engine.activeBackend());
@@ -726,10 +769,6 @@ void GetStemmedAudioProcessorEditor::updateFromEngine() {
         repaint();
     }
 
-    const auto state = engine.state();
-    const bool busy = stateBusy(state);
-    const bool hasAudio = engine.sourceLength() > 0;
-
     separateButton_.setButtonText(busy ? "Cancel" : "Separate");
     separateButton_.setColour(juce::TextButton::buttonColourId,
                               busy ? theme::error.withAlpha(0.55f) : theme::accentDim);
@@ -744,7 +783,7 @@ void GetStemmedAudioProcessorEditor::updateFromEngine() {
     const auto exportFiles = selectedExportFiles();
     dragSelectedHandle_.setText("Drag Selected (" +
                                 juce::String(static_cast<int>(exportFiles.size())) + ")");
-    dragSelectedHandle_.setEnabled(!exportFiles.empty() && !busy);
+    dragSelectedHandle_.setAvailable(!exportFiles.empty() && !busy);
     saveSelectedButton_.setEnabled(!exportFiles.empty() && !busy);
 
     if (formatBox_.getSelectedId() != processor_.exportFormatChoice() + 1) {

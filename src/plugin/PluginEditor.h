@@ -44,6 +44,17 @@ public:
         repaint();
     }
 
+    // Available means "this grip can start a drag". It also picks the paint, so a grip with nothing
+    // to hand over never looks enabled.
+    void setAvailable(bool available) {
+        if (available == available_ && isEnabled() == available) {
+            return;
+        }
+        available_ = available;
+        setEnabled(available);
+        repaint();
+    }
+
     void setTextSize(float size) {
         if (juce::approximatelyEqual(size, textSize_)) {
             return;
@@ -53,7 +64,7 @@ public:
     }
 
     void paint(juce::Graphics& graphics) override {
-        const bool active = isEnabled();
+        const bool active = available_;
         auto area = getLocalBounds().toFloat().reduced(1.0f);
 
         graphics.setColour(armed_ || (hover_ && active) ? get_stemmed::theme::accentDim
@@ -90,7 +101,7 @@ public:
     }
     void mouseDown(const juce::MouseEvent&) override { armed_ = false; }
     void mouseDrag(const juce::MouseEvent& event) override {
-        if (armed_ || !isEnabled() || event.getDistanceFromDragStart() < 5) {
+        if (armed_ || !available_ || event.getDistanceFromDragStart() < 5) {
             return;
         }
         armed_ = true; // one OS drag per gesture
@@ -102,7 +113,7 @@ public:
         const bool wasClick = !armed_;
         armed_ = false;
         repaint();
-        if (wasClick && isEnabled() && onClick) {
+        if (wasClick && available_ && onClick) {
             onClick();
         }
     }
@@ -111,8 +122,33 @@ private:
     juce::String text_{"DRAG"};
     juce::Colour accent_{get_stemmed::theme::accent};
     float textSize_ = 11.0f;
+    bool available_ = true;
     bool armed_ = false;
     bool hover_ = false;
+};
+
+// The shortcut help at the bottom left. It carries the same text as a tooltip and as a hint, so a
+// user who never hovers still finds the shortcuts with one click.
+class HelpBadge final : public juce::Button {
+public:
+    HelpBadge() : juce::Button("Shortcuts") {
+        setTooltip("Space: play/stop. Mouse wheel: zoom. Shift+drag: pan. Double-click: fit.");
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
+    void paintButton(juce::Graphics& graphics, bool highlighted, bool down) override {
+        auto area = getLocalBounds().toFloat().reduced(1.0f);
+        const auto hot = highlighted || down;
+
+        graphics.setColour(hot ? get_stemmed::theme::outline : get_stemmed::theme::panelAlt);
+        graphics.fillEllipse(area);
+        graphics.setColour(get_stemmed::theme::outline);
+        graphics.drawEllipse(area, 1.0f);
+
+        graphics.setColour(hot ? get_stemmed::theme::text : get_stemmed::theme::dimText);
+        graphics.setFont(juce::FontOptions(11.0f).withStyle("Bold"));
+        graphics.drawText("?", getLocalBounds(), juce::Justification::centred, false);
+    }
 };
 
 // Edison-style editor: toolbar, stacked waveform lanes, per-stem mixer strips and drag-out handles.
@@ -171,12 +207,17 @@ private:
     GetStemmedAudioProcessor& processor_;
     GetStemmedLookAndFeel lookAndFeel_;
 
+    // The plugin build resizes from its own corner, so its limits never reach the host.
+    juce::ComponentBoundsConstrainer pluginConstrainer_;
+    std::unique_ptr<juce::ResizableCornerComponent> pluginCorner_;
+
     juce::TextButton loadButton_{"Load"};
     juce::TextButton separateButton_{"Separate"};
     juce::TextButton playButton_{"Play"};
     juce::TextButton stopButton_{"Stop"};
     juce::TextButton loopButton_{"Loop"};
     StemDragHandle dragSelectedHandle_;
+    HelpBadge helpBadge_;
     juce::TextButton saveSelectedButton_{"Save Selected..."};
 
     juce::ComboBox modelBox_;
@@ -190,11 +231,10 @@ private:
     WaveformView waveform_;
     std::array<StemStrip, 4> strips_{};
     std::unique_ptr<juce::FileChooser> chooser_;
-    juce::TooltipWindow tooltipWindow_{this, 700};
+    juce::TooltipWindow tooltipWindow_{this, 300};
 
-    // Painted between the toolbar groups. Zero means the group sits past the row.
-    std::array<float, 2> dividerXs_{0.0f, 0.0f};
-    int hintWidth_ = 420;
+    // Painted between the file group and the transport group. Zero means the row is too narrow.
+    float dividerX_ = 0.0f;
 
     // True while this editor runs an external drag. A drop that lands back on our own window must
     // not reload the song that is currently open.
