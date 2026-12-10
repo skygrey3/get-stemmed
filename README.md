@@ -4,9 +4,9 @@ A real-time VST3 and standalone audio plugin for regional AI stem separation ins
 
 ## Visuals
 
-[![Watch the Get Stemmed workflow demo](docs/screenshots/get_stemmed_ss_1.png)](https://www.youtube.com/watch?v=vJliYQYJ2Ww)
+*Watch the 1:45 FL Studio demo (with audio) on YouTube, click on the screenshot below.*
 
-*Watch the 1:45 FL Studio demo (with audio) on YouTube.*
+[![Watch the Get Stemmed workflow demo](docs/screenshots/get_stemmed_ss_1.png)](https://www.youtube.com/watch?v=vJliYQYJ2Ww)
 
 ![Four htdemucs stems inside FL Studio, with three stems checked for export](docs/screenshots/get_stemmed_ss_2.png)
 
